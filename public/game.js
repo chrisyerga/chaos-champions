@@ -255,7 +255,31 @@ function unit(x, y, hp, i) {
     dir: 1,
   };
 }
+let comboButton, comboLeft, comboHits, nextHit;
+function refreshCombo() {
+  const seconds = Math.ceil(comboLeft);
+  const caption = seconds ? "Combo " + seconds + "s" : "Combo ×3";
+  if (comboButton.textContent !== caption) comboButton.textContent = caption;
+  comboButton.disabled = seconds > 0;
+  comboButton.style.color = seconds ? "#ccc4df" : "#ffdf38";
+}
+function combo() {
+  if (
+    !running ||
+    mode === "survive" ||
+    comboLeft > 0 ||
+    hero.freeze > 0 ||
+    !enemies.length
+  )
+    return;
+  comboLeft = 30;
+  comboHits = 2;
+  nextHit = time + 0.18;
+  attack();
+  refreshCombo();
+}
 function play(m) {
+  last = performance.now();
   mode = m;
   picker.hidden = panel.hidden = true;
   pauseBtn.hidden = false;
@@ -272,6 +296,14 @@ function play(m) {
   if (m === "train")
     enemies.push(unit(W / 2, Math.max(95, bottom * 0.35), 1000, -1));
   bar.innerHTML = "";
+  bar.style.gridTemplateColumns =
+    m === "survive" ? "" : m === "train" ? "1fr 1fr 1fr" : "1fr";
+  if (m !== "survive") {
+    comboLeft = comboHits = 0;
+    button("Combo ×3", combo);
+    comboButton = bar.lastElementChild;
+    refreshCombo();
+  }
   if (m === "survive")
     weapons.forEach((name, i) => button(name, () => equip(i)));
   else if (m === "train") {
@@ -408,6 +440,7 @@ function pauseGame() {
   $("again").textContent = "Resume";
   $("again").onclick = () => {
     panel.hidden = true;
+    last = performance.now();
     running = true;
     stick = held = null;
     keys = {};
@@ -449,7 +482,7 @@ function special(a, b) {
     k = a === hero ? 1 + (level(i) - 1) * 0.1 : 0.9,
     col = colors[i],
     t = angle(a, b);
-  a.cd = a === hero ? 1.4 : 2.1;
+  if (a !== hero) a.cd = 2.1;
   switch (i) {
     case 0:
       shots.push({
@@ -524,7 +557,7 @@ function attack() {
       blast: weapon === 3 ? 128 : 0,
     });
 }
-function tick(dt) {
+function tick(dt, elapsed = dt) {
   time += dt;
   if (mode === "survive" && !enemies.length && time >= nextWave) {
     wave++;
@@ -550,7 +583,18 @@ function tick(dt) {
   let x = stick?.dx || +!!keys.d - !!keys.a,
     y = stick?.dy || +!!keys.s - !!keys.w;
   if ((x || y) && hero.freeze <= 0) move(hero, Math.atan2(y, x), dt * 184);
-  if (held != null || keys[" "]) attack();
+  if (mode === "survive") {
+    if (held != null || keys[" "]) attack();
+  } else {
+    comboLeft = Math.max(0, comboLeft - elapsed);
+    if (comboLeft < 1e-8) comboLeft = 0;
+    if (comboHits && time >= nextHit) {
+      special(hero, enemies[0]);
+      comboHits--;
+      nextHit = time + 0.18;
+    }
+    refreshCombo();
+  }
   for (let e of enemies) {
     if (mode === "train" || e.freeze > 0 || e.hp <= 0) continue;
     e.dir = hero.x > e.x ? 1 : -1;
@@ -721,11 +765,11 @@ function draw() {
   label(survival ? "ATTACK" : "POWER", W - 70, y + 6, 21);
   if (time < 4 && H > 410) {
     label("Drag to move", 78, y - 57, 16);
-    label("Hold to attack", W - 76, y - 57, 16);
+    label(survival ? "Hold to attack" : "Tap for power", W - 76, y - 57, 16);
   }
 }
 function controlY() {
-  return H - (W > H ? 66 : mode === "fight" ? 80 : 125);
+  return H - (W > H ? 66 : 125);
 }
 screenGame.onpointerdown = (e) => {
   if (!running) return;
@@ -755,13 +799,18 @@ screenGame.onlostpointercapture =
 onkeydown = (e) => {
   keys[e.key.toLowerCase()] = true;
   if (e.key === "Escape") pauseGame();
-  if (e.key === " ") e.preventDefault();
+  if (e.key === " ") {
+    e.preventDefault();
+    if (running && !e.repeat && mode !== "survive") attack();
+  }
+  if (e.key.toLowerCase() === "c" && !e.repeat) combo();
 };
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 let last = 0;
 function frame(t) {
   if (running) {
-    tick(Math.min(0.04, (t - last) / 1000));
+    const elapsed = Math.max(0, (t - last) / 1000);
+    tick(Math.min(0.04, elapsed), elapsed);
     draw();
   }
   last = t;
