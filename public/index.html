@@ -145,6 +145,79 @@
         width: 54%;
       }
     }
+    #supply {
+      z-index: 3;
+      flex-direction: column;
+      gap: min(2vh, 16px);
+      padding: 12px;
+    }
+    #supply h2 {
+      margin: 0;
+      color: #ffdc43;
+      font-size: clamp(28px, 6vh, 54px);
+      text-shadow: 0 4px #171127;
+    }
+    #stock {
+      display: grid;
+      width: min(94vw, 560px);
+      gap: 10px;
+    }
+    #stock button {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #191830;
+      font-size: 24px;
+    }
+    #stock b {
+      color: #ffdc43;
+      font-weight: normal;
+    }
+    #stock button:disabled {
+      opacity: 0.62;
+      cursor: default;
+    }
+    #stock small {
+      font: bold 13px system-ui;
+      letter-spacing: 0;
+      color: #ded9ff;
+      margin-top: 4px;
+    }
+    #balance {
+      color: #ffe467;
+      font-size: 24px;
+    }
+    #continueWave {
+      background: #ffda41;
+      color: #171127;
+      border-color: #fff1a3;
+      padding: 10px 26px;
+    }
+    @media (max-height: 500px) {
+      #stock {
+        grid-template-columns: repeat(3, 1fr);
+        width: min(96vw, 670px);
+      }
+      #stock button {
+        display: grid;
+        justify-content: center;
+        text-align: center;
+        padding: 6px;
+        font-size: 18px;
+        gap: 5px;
+      }
+      #stock small {
+        font-size: 11px;
+      }
+      #supply {
+        gap: 6px;
+      }
+      #balance {
+        font-size: 18px;
+      }
+    }
   </style>
   <canvas id="game"></canvas>
   <div id="bar"></div>
@@ -171,6 +244,27 @@
       <button id="again"></button>
       <button onclick="location.reload()">Main menu</button>
     </div>
+  </main>
+  <main id="supply" hidden>
+    <h2 id="cleared"></h2>
+    <div id="balance" aria-live="polite"></div>
+    <div id="vitals"></div>
+    <div id="stock">
+      <button id="ammoDeal">
+        <span>Ammo pack<small>2 spare magazines per gun you own</small></span
+        ><b>100</b>
+      </button>
+      <button id="medDeal">
+        <span>Med kit<small>Heal up to 40 HP</small></span
+        ><b>150</b>
+      </button>
+      <button id="shieldDeal">
+        <span>Shield<small>Block up to 50 damage</small></span
+        ><b>300</b>
+      </button>
+    </div>
+    <small id="inventory"></small>
+    <button id="continueWave"></button>
   </main>
   <script src="game.js"></script>
 </html>

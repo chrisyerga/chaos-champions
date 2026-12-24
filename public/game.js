@@ -182,7 +182,6 @@ let power = 0,
   wave,
   kills,
   time,
-  nextWave,
   rival;
 const picker = document.createElement("main");
 document.body.append(picker);
@@ -283,7 +282,7 @@ function play(m) {
   picker.hidden = panel.hidden = true;
   pauseBtn.hidden = false;
   running = true;
-  time = kills = wave = nextWave = 0;
+  time = kills = wave = 0;
   shots = [];
   effects = [];
   enemies = [];
@@ -312,6 +311,8 @@ function play(m) {
   }
   if (m === "survive") {
     rounds = capacity.slice();
+    reserve = capacity.map((n) => 2 * n);
+    shield = 0;
     credits = 0;
     owned = [true, false, false, false, false];
     notice = "Move to a wall weapon, then tap its button";
@@ -336,12 +337,76 @@ reloadBtn.hidden = true;
 reloadBtn.style.cssText =
   "position:fixed;right:22px;width:96px;height:46px;font-size:18px;letter-spacing:.5px;background:#24223d;z-index:1";
 document.body.append(reloadBtn);
+let reserve = [],
+  shield = 0;
+const supply = $("supply");
+function refreshStore() {
+  $("cleared").textContent = "Wave " + wave + " clear!  •  Shop";
+  $("balance").textContent = credits + " credits";
+  $("vitals").textContent =
+    Math.ceil(hero.hp) + " / 100 HP   •   " + shield + " / 50 shield";
+  $("inventory").textContent =
+    "Spare ammo  •  " +
+    reserve
+      .map((n, i) => (owned[i] ? weapons[i] + " " + n : ""))
+      .filter(Boolean)
+      .join("   •   ");
+  $("ammoDeal").disabled = credits < 100;
+  $("medDeal").disabled = credits < 150 || hero.hp >= 100;
+  $("shieldDeal").disabled = credits < 300 || shield >= 50;
+  $("medDeal").querySelector("b").textContent = hero.hp >= 100 ? "Full" : "150";
+  $("shieldDeal").querySelector("b").textContent =
+    shield >= 50 ? "Full" : "300";
+  $("continueWave").textContent = "Start wave " + (wave + 1);
+}
+function openStore() {
+  running = false;
+  reloadBtn.hidden = pauseBtn.hidden = bar.hidden = true;
+  shots = [];
+  effects = [];
+  hero.cd = 0;
+  hero.hp = Math.min(100, hero.hp + 15);
+  if (loading) fillMagazine();
+  loading = 0;
+  refreshStore();
+  supply.hidden = false;
+}
+function deal(id, cost, apply) {
+  $(id).onclick = () => {
+    if (supply.hidden || $(id).disabled || credits < cost) return;
+    credits -= cost;
+    apply();
+    refreshStore();
+  };
+}
+deal("ammoDeal", 100, () =>
+  capacity.forEach((n, i) => {
+    if (owned[i]) reserve[i] += 2 * n;
+  }),
+);
+deal("medDeal", 150, () => (hero.hp = Math.min(100, hero.hp + 40)));
+deal("shieldDeal", 300, () => (shield = 50));
+$("continueWave").onclick = () => {
+  if (supply.hidden) return;
+  supply.hidden = true;
+  pauseBtn.hidden = bar.hidden = false;
+  look = stick = held = null;
+  keys = {};
+  last = performance.now();
+  running = true;
+};
+function fillMagazine() {
+  const n = Math.min(reserve[weapon], capacity[weapon] - rounds[weapon]);
+  rounds[weapon] += n;
+  reserve[weapon] -= n;
+}
 function reload() {
   if (
     !running ||
     mode !== "survive" ||
     weapon === 4 ||
     loading ||
+    !reserve[weapon] ||
     rounds[weapon] >= capacity[weapon]
   )
     return;
@@ -354,9 +419,12 @@ function updateReload() {
   reloadBtn.style.top = controlY() - 111 + "px";
   const caption = loading
     ? (Math.ceil(loading * 10) / 10).toFixed(1) + " s"
-    : "Reload";
+    : reserve[weapon]
+      ? "Reload"
+      : "No spare";
   if (reloadBtn.textContent !== caption) reloadBtn.textContent = caption;
-  reloadBtn.disabled = !!loading || rounds[weapon] === capacity[weapon];
+  reloadBtn.disabled =
+    !!loading || !reserve[weapon] || rounds[weapon] === capacity[weapon];
   reloadBtn.style.color = loading
     ? "#ffda41"
     : !rounds[weapon]
@@ -370,6 +438,13 @@ function statusBar(survival, training) {
   let width = Math.min(W - 70, 460),
     left = (W - width) / 2 - 22;
   let hp = Math.max(0, Math.ceil(hero.hp));
+  if (survival) {
+    c.fillStyle = "#110f28db";
+    c.fillRect(W - 110, 60, 104, weapon === 4 ? 25 : 48);
+    label("Shield " + shield, W - 58, 78, 16, "#72dfff");
+    if (weapon !== 4)
+      label("Spare " + reserve[weapon], W - 58, 99, 16, "#ffdf70");
+  }
   let color = hp > 50 ? "#60e7a1" : hp > 25 ? "#ffcc52" : "#ff6756";
   c.fillStyle = "#38314b";
   c.fillRect(left, 36, width * 0.21, 10);
@@ -562,7 +637,14 @@ function hit(a, d, src) {
       localStorage.chaosXP = JSON.stringify(levels);
     } catch {}
     if (level(power) > old) ring(hero, 120, "gold");
-  } else a.hp -= d;
+  } else {
+    if (mode === "survive" && a === hero) {
+      const absorbed = Math.min(d, shield);
+      shield -= absorbed;
+      d -= absorbed;
+    }
+    a.hp -= d;
+  }
   a.flash = 0.13;
   if (src && mode !== "train") move(a, angle(src, a), 9);
 }
@@ -625,6 +707,17 @@ function special(a, b) {
 function attack() {
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
   if (mode === "survive" && weapon !== 4) {
+    if (!rounds[weapon] && !reserve[weapon]) {
+      hero.cd = 0.55;
+      const target = enemies.find(
+        (e) => dist(e, hero) < 74 && Math.abs(bearing(e)) < 1.1,
+      );
+      if (target) {
+        hit(target, 22, hero);
+        ring(target, 26, "#ffffff");
+      }
+      return;
+    }
     if (loading || rounds[weapon] === 0) return;
     rounds[weapon]--;
   }
@@ -662,11 +755,11 @@ function tick(dt, elapsed = dt) {
   time += dt;
   if (loading > 0) {
     loading = Math.max(0, loading - elapsed);
-    if (!loading) rounds[weapon] = capacity[weapon];
+    if (!loading) fillMagazine();
   }
-  if (mode === "survive" && !enemies.length && time >= nextWave) {
+  if (mode === "survive" && !enemies.length) {
     wave++;
-    hero.hp = Math.min(100, hero.hp + 15);
+
     for (let j = 0; j < Math.min(4 + wave * 2, 55); j++) {
       let e = unit(Math.random() * span, 90, 24 + wave * 4, -1);
       if (j % 2) {
@@ -742,13 +835,14 @@ function tick(dt, elapsed = dt) {
       credits += 100;
       effects.push({ x: e.x, y: e.y, life: 0.8, reward: true });
     }
-    nextWave = time + 1.25;
+
     return false;
   });
   if (hero.hp <= 0)
     finish(
       mode === "fight" ? "Defeated" : "Wave " + wave + "<br>" + kills + " KOs",
     );
+  else if (mode === "survive" && !enemies.length) openStore();
   else if (mode === "fight" && !enemies.length) finish("Victory!");
 }
 function label(str, x, y, size = 20, col = "white", maxWidth = W) {
@@ -1197,7 +1291,9 @@ function draw() {
     y,
     49,
     49,
-    hero.cd > 0 || loading || (survival && rounds[weapon] === 0)
+    hero.cd > 0 ||
+      loading ||
+      (survival && rounds[weapon] === 0 && reserve[weapon])
       ? "#64395e"
       : "#e64249",
   );
@@ -1206,7 +1302,9 @@ function draw() {
       ? loading
         ? "WAIT"
         : rounds[weapon] === 0
-          ? "EMPTY"
+          ? reserve[weapon]
+            ? "EMPTY"
+            : "BASH"
           : "ATTACK"
       : "POWER",
     W - 70,
@@ -1270,7 +1368,7 @@ function frame(t) {
   if (running) {
     const elapsed = Math.max(0, (t - last) / 1000);
     tick(Math.min(0.04, elapsed), elapsed);
-    draw();
+    if (running) draw();
   }
   last = t;
   requestAnimationFrame(frame);
