@@ -87,7 +87,7 @@ const zones = [
   {
     name: "Reactor 9",
     gear: ["Darts", "Acid jet", "Meltdown", "Cleaver"],
-    tip: "Dodge acid throws • Toxic pools hurt zombies",
+    tip: "Dodge acid throws • Pools deal 2 on entry",
     sky: ["#0a2330", "#297060", "#dafc52"],
     accent: "#b8ff51",
     pins: [
@@ -1256,6 +1256,14 @@ function tick(dt, elapsed = dt) {
 
     return false;
   });
+  if (zone === 3) {
+    const inside = inPool(hero);
+    if (inside && !hero.inAcid) {
+      hit(hero, 2);
+      hero.acidFlash = time + 0.28;
+    }
+    hero.inAcid = inside;
+  }
   if (hero.hp <= 0)
     finish(
       mode === "fight" ? "Defeated" : "Wave " + wave + "<br>" + kills + " KOs",
