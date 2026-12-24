@@ -35,13 +35,278 @@ const colors = [
   "#63acff",
   "#fc5188",
 ];
-const weapons = [
-  ".12 Magnum",
-  "Blaster",
-  "Shotgun",
-  "Rocket launcher",
-  "Sword",
+const zones = [
+  {
+    name: "Abandoned City",
+    gear: ["Blaster", "Shotgun", "Rocket launcher", "Sword"],
+    tip: "Open streets • Classic weapons",
+    sky: ["#352e54", "#dc7464", "#ffd991"],
+    accent: "#ffad48",
+    pins: [
+      [106, 0],
+      [320, 0],
+      [534, 0],
+      [0, 360],
+    ],
+    damage: [25, 16, 24, 145, 48],
+    rate: [0.46, 0.17, 0.62, 1.05, 0.38],
+    ammo: [12, 30, 8, 4],
+  },
+  {
+    name: "Frozen Harbor",
+    gear: ["Ice bow", "Shards", "Avalanche", "Ice axe"],
+    tip: "Snow banks slow zombies • Freeze attacks",
+    sky: ["#13345c", "#659bbb", "#cdf9ff"],
+    accent: "#72eaff",
+    pins: [
+      [320, 0],
+      [640, 210],
+      [320, 720],
+      [0, 210],
+    ],
+    damage: [25, 47, 22, 115, 62],
+    rate: [0.46, 0.48, 0.74, 1.2, 0.55],
+    ammo: [12, 16, 10, 5],
+  },
+  {
+    name: "Neon Rail Yard",
+    gear: ["Arc SMG", "Tesla", "Railgun", "Saber"],
+    tip: "Fast tracks • Chain lightning",
+    sky: ["#080f36", "#572680", "#ff62ac"],
+    accent: "#ff70e9",
+    pins: [
+      [0, 160],
+      [640, 160],
+      [510, 0],
+      [130, 0],
+    ],
+    damage: [25, 13, 52, 180, 39],
+    rate: [0.46, 0.13, 0.57, 1, 0.31],
+    ammo: [12, 42, 15, 6],
+  },
+  {
+    name: "Reactor 9",
+    gear: ["Darts", "Acid jet", "Meltdown", "Cleaver"],
+    tip: "Toxic pools hurt zombies • Acid attacks",
+    sky: ["#0a2330", "#297060", "#dafc52"],
+    accent: "#b8ff51",
+    pins: [
+      [160, 0],
+      [0, 480],
+      [480, 0],
+      [640, 480],
+    ],
+    damage: [25, 24, 18, 104, 75],
+    rate: [0.46, 0.26, 0.41, 1.15, 0.69],
+    ammo: [12, 25, 20, 5],
+  },
 ];
+let zone = 0,
+  weapons,
+  capacity;
+function pickMap() {
+  picker.hidden = false;
+  picker.innerHTML =
+    '<div style="width:min(94vw,660px)"><div style="font-size:clamp(25px,5vh,42px)">Choose a Survival map</div><div id="maps"></div><button onclick="location.reload()">Back</button> &nbsp; Boss every 10 waves</div>';
+  $("maps").style.cssText =
+    "display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2vh auto";
+  zones.forEach((m, i) => {
+    const btn = document.createElement("button");
+    btn.style.cssText =
+      "color:" +
+      m.accent +
+      ";border-color:" +
+      m.accent +
+      ";background:linear-gradient(150deg," +
+      m.sky[1] +
+      ",#15132c 70%);font-size:clamp(18px,3.3vh,28px);padding:clamp(6px,2vh,20px) 5px";
+    btn.innerHTML =
+      m.name +
+      '<small style="margin:6px auto;font-size:clamp(11px,1.7vh,15px)">' +
+      m.tip +
+      '</small><small style="font-size:clamp(11px,1.6vh,14px)">' +
+      m.gear.join(" · ") +
+      "</small>";
+    btn.onclick = () => {
+      zone = i;
+      play("survive");
+    };
+    $("maps").append(btn);
+  });
+}
+function shortName(i) {
+  return !zone && i === 3 ? "Rocket" : weapons[i];
+}
+function elementalHit(e, d, src, element) {
+  hit(e, d, src);
+  if (element === 1) e.freeze = Math.max(e.freeze, e.boss ? 0.12 : 0.65);
+  if (element === 2) {
+    const other = enemies.find((a) => a !== e && a.hp > 0 && dist(e, a) < 130);
+    if (other) {
+      ring(e, 20, "#ff70e9", other);
+      hit(other, d * 0.58, src);
+    }
+  }
+  if (element === 3) {
+    e.poison = 2;
+    e.rate = d * 0.44;
+  }
+}
+const bosses = [
+  ["Ironhorn", "#ff764b", "Charge"],
+  ["Frostbite", "#8af4ff", "Ice volley"],
+  ["Grave Queen", "#eb80ff", "Summon guards"],
+  ["Sludge King", "#a7f324", "Acid burst"],
+  ["Night Stalker", "#9475ff", "Blink"],
+  ["Thunderjaw", "#ffda45", "Shockwave"],
+  ["Blood Bloom", "#ff5581", "Life drain"],
+  ["Cinder Drake", "#ff9f50", "Fire fan"],
+];
+function spawnBoss() {
+  const n = wave / 10 - 1,
+    id = n % bosses.length,
+    cycle = Math.floor(n / bosses.length);
+  const [name, col, skill] = bosses[id];
+  const e = unit(320, 100, 550 + wave * 25, -1);
+  if (dist(e, hero) < 250) e.y = 610;
+  Object.assign(e, {
+    boss: true,
+    id,
+    name: cycle ? name + " Mk " + (cycle + 1) : name,
+    col: cycle ? bosses[(id + cycle) % 8][1] : col,
+    skill: cycle
+      ? skill + " + " + bosses[(id + 1 + ((cycle - 1) % 7)) % 8][2]
+      : skill,
+    timer: 2.4,
+    cycle,
+  });
+  enemies.push(e);
+}
+function bossAttack(e, id) {
+  let t = angle(e, hero),
+    d = dist(e, hero);
+  const fire = (offset, speed, damage) =>
+    shots.push({
+      x: e.x,
+      y: e.y,
+      src: e,
+      t: t + offset,
+      s: speed,
+      d: damage,
+      r: 10,
+      col: e.col,
+      ice: id === 1,
+    });
+  ring(e, 100, e.col);
+  switch (id) {
+    case 0:
+      e.dash = 0.62;
+      e.heading = t;
+      break;
+    case 1:
+      for (let j = -1; j <= 1; j++) fire(j * 0.23, 190, 9);
+      break;
+    case 2:
+      for (let j of [-1, 1])
+        if (enemies.length < 9) {
+          let guard = unit(e.x, e.y, 55 + wave, -1);
+          move(guard, t + j * 1.4, 72);
+          enemies.push(guard);
+        }
+      break;
+    case 3:
+      for (let j = 0; j < 14; j++) fire((j * Math.PI) / 7, 150, 13);
+      break;
+    case 4:
+      e.x = hero.x;
+      e.y = hero.y;
+      move(e, yaw + (Math.random() < 0.5 ? 1 : -1) * 1.2, 145);
+      ring(e, 85, e.col);
+      break;
+    case 5:
+      if (d < 215) {
+        hit(hero, 16, e);
+        move(hero, t, 92);
+      } else fire(0, 290, 15);
+      break;
+    case 6:
+      if (d < 180) {
+        ring(e, 50, e.col, hero);
+        hit(hero, 12, e);
+        e.hp = Math.min(e.max, e.hp + 45);
+      } else fire(0, 210, 9);
+      break;
+    case 7:
+      for (let j = -3; j <= 3; j++) fire(j * 0.14, 240, 11);
+      break;
+  }
+}
+function bossTick(e, dt) {
+  e.timer -= dt;
+  if (e.timer <= 0) {
+    bossAttack(e, e.id);
+    if (e.cycle) bossAttack(e, (e.id + 1 + ((e.cycle - 1) % 7)) % 8);
+    e.timer = 3.6;
+  }
+  if (e.dash > 0) {
+    e.dash -= dt;
+    move(e, e.heading, dt * 480);
+    if (dist(hero, e) < 53) {
+      hit(hero, 20, e);
+      e.dash = 0;
+      e.cd = 1;
+    }
+    return;
+  }
+  const d = dist(e, hero);
+  if (d > 60)
+    move(e, angle(e, hero), dt * [82, 65, 58, 68, 112, 85, 78, 93][e.id]);
+  if (d < 68 && e.cd <= 0) {
+    hit(hero, 13, e);
+    e.cd = 1.25;
+  }
+}
+function bossSprite(a, x, y, s) {
+  c.save();
+  c.translate(x, y);
+  c.scale(s, s);
+  const col = a.flash > 0 ? "white" : a.col;
+  for (let side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    if (a.id === 7 || a.id === 4)
+      shape(col, 6, 8, 36, -29, 34, 4, 26, -2, 24, 13);
+    if (a.id === 3 || a.id === 6)
+      for (let j = 0; j < 3; j++) oval(13 + j * 3, -16 + j * 9, 7, 7, col);
+    if (a.id === 0 || a.id === 5) shape(col, 8, -14, 23, -34, 20, -11, 12, -6);
+    c.restore();
+  }
+  fighter(0, 0, 1, col, true);
+  shape(
+    col,
+    -16,
+    -16,
+    -17,
+    -26,
+    -8,
+    -22,
+    0,
+    -29,
+    9,
+    -22,
+    17,
+    -26,
+    16,
+    -16,
+    0,
+    -12,
+  );
+  if (a.id === 1 || a.id === 2)
+    for (let j = -2; j <= 2; j++)
+      shape(col, j * 6 - 3, -20, j * 7, -36 + Math.abs(j) * 3, j * 6 + 3, -20);
+  oval(0, -19, 4, 4, "#fff7b2");
+  c.restore();
+}
 let c = ctx;
 function shape(fill, ...p) {
   c.beginPath();
@@ -189,7 +454,7 @@ picker.hidden = true;
 function start(survival) {
   menu.hidden = true;
   panel.hidden = true;
-  if (survival) return play("survive");
+  if (survival) return pickMap();
   picker.hidden = false;
   picker.innerHTML =
     '<div style="width:min(94vw,640px)"><div style="font-size:clamp(24px,5vh,46px)">Pick one power</div><div id="powers"></div><p id="info"></p><button onclick="location.reload()">Back</button> <button onclick="play(\'train\')">Train</button> <button style="color:#15122a;background:#ffdc35" onclick="play(\'fight\')">Fight!</button></div>';
@@ -305,6 +570,9 @@ function play(m) {
   last = performance.now();
   loading = 0;
   mode = m;
+  if (m !== "survive") zone = 0;
+  weapons = [".12 Magnum", ...zones[zone].gear];
+  capacity = zones[zone].ammo;
   picker.hidden = panel.hidden = true;
   pauseBtn.hidden = false;
   cameraButton.hidden = false;
@@ -355,8 +623,7 @@ function button(name, fn) {
   bar.append(b);
 }
 let credits, owned, notice, until;
-const capacity = [12, 30, 8, 4],
-  reloadSeconds = [1.1, 1.4, 1.7, 2];
+const reloadSeconds = [1.1, 1.4, 1.7, 2];
 let rounds = [],
   loading = 0;
 const reloadBtn = document.createElement("button");
@@ -392,7 +659,8 @@ function refreshStore() {
       : brokenAt !== null
         ? "Broken! Buy a new shield"
         : "Breaks after 50 damage";
-  $("continueWave").textContent = "Start wave " + (wave + 1);
+  $("continueWave").textContent =
+    ((wave + 1) % 10 === 0 ? "Boss wave " : "Start wave ") + (wave + 1);
 }
 function openStore() {
   cameraButton.hidden = true;
@@ -519,7 +787,7 @@ function statusBar(survival, training) {
           ? "Max level"
           : 4 - (levels[power] % 4) + " hits to level up"
         : survival
-          ? "Sword"
+          ? weapons[4]
           : moves[power],
       x,
       47,
@@ -528,8 +796,8 @@ function statusBar(survival, training) {
 }
 const prices = [0, 300, 600, 1200, 200];
 function rack(i) {
-  if (i === 4) return { x: 0, y: 360 };
-  return { x: (span * (i - 0.5)) / 3, y: 0 };
+  const [x, y] = zones[zone].pins[i - 1];
+  return { x, y };
 }
 function near(i) {
   return dist(hero, rack(i)) < 84;
@@ -557,7 +825,7 @@ function equip(i) {
 function updateShop() {
   Array.from(bar.children).forEach((b, j) => {
     let ready = !owned[j] && near(j) && credits >= prices[j];
-    let short = j === 3 ? "Rocket" : weapons[j];
+    let short = shortName(j);
     let title = owned[j]
       ? short
       : (ready ? "Buy " : "") + short + " " + prices[j];
@@ -612,11 +880,12 @@ function drawShop() {
       c.fillRect(x + 5 + 6 * i, y - 22, 5, 10 + 2 * i);
     }
     label(
-      (i === 3 ? "Rocket" : weapons[i]) + " " + (owned[i] ? "✓" : prices[i]),
+      shortName(i) + " " + (owned[i] ? "✓" : prices[i]),
       x,
       y + 14,
       14,
       col,
+      86,
     );
     c.restore();
   }
@@ -700,7 +969,7 @@ function hit(a, d, src) {
     a.hp -= d;
   }
   a.flash = 0.13;
-  if (src && mode !== "train") move(a, angle(src, a), 9);
+  if (src && !a.boss && mode !== "train") move(a, angle(src, a), 9);
 }
 function special(a, b) {
   let i = a.i,
@@ -786,23 +1055,39 @@ function attack() {
   if (!b) b = { x: hero.x + Math.cos(t) };
   hero.dir = b.x > hero.x ? 1 : -1;
   if (mode !== "survive") return special(hero, b);
-  hero.cd = [0.46, 0.17, 0.62, 1.05, 0.38][weapon];
+  const kit = zones[zone];
+  hero.cd = kit.rate[weapon];
   if (weapon === 4) {
     ring(hero, 95, "#fff");
-    for (let e of enemies) if (dist(hero, e) < 105) hit(e, 48, hero);
+    for (let e of enemies)
+      if (dist(hero, e) < 105) elementalHit(e, kit.damage[4], hero, zone);
     return;
   }
-  for (let j of weapon === 2 ? [-2, -1, 0, 1, 2] : [0])
+  for (let j of weapon !== 2 || zone === 2
+    ? [0]
+    : zone === 1
+      ? [-3, -2, -1, 0, 1, 2, 3]
+      : zone === 3
+        ? [-1, 0, 1]
+        : [-2, -1, 0, 1, 2])
     shots.push({
       x: hero.x,
       y: hero.y,
       t: t + j * 0.14,
-      s: weapon === 3 ? 340 : 560,
+      s: zone === 2 && weapon === 3 ? 840 : weapon === 3 ? 340 : 560,
       r: weapon === 3 ? 10 : 5,
-      d: [25, 16, 24, 145][weapon],
+      d: kit.damage[weapon],
+      element: weapon ? zone : 0,
       src: hero,
-      col: weapon === 3 ? "orange" : weapon === 0 ? "#fffba1" : "cyan",
-      blast: weapon === 3 ? 128 : 0,
+      col:
+        zone && weapon
+          ? kit.accent
+          : weapon === 3
+            ? "orange"
+            : weapon === 0
+              ? "#fffba1"
+              : "cyan",
+      blast: weapon === 3 ? [128, 150, 95, 165][zone] : 0,
     });
 }
 function tick(dt, elapsed = dt) {
@@ -814,7 +1099,13 @@ function tick(dt, elapsed = dt) {
   if (mode === "survive" && !enemies.length) {
     wave++;
 
-    for (let j = 0; j < Math.min(4 + wave * 2, 55); j++) {
+    const bossRound = wave % 10 === 0;
+    if (bossRound) spawnBoss();
+    for (
+      let j = 0;
+      j < (bossRound ? Math.min(6, 2 + wave / 10) : Math.min(4 + wave * 2, 55));
+      j++
+    ) {
       let e = unit(Math.random() * span, 90, 24 + wave * 4, -1);
       if (j % 2) {
         e.x = Math.random() < 0.5 ? 20 : span - 20;
@@ -827,6 +1118,7 @@ function tick(dt, elapsed = dt) {
       enemies.push(e);
     }
   }
+  if (zone === 3) for (const a of enemies) if (inPool(a)) a.hp -= dt * 38;
   for (let a of [hero, ...enemies]) {
     for (let key of ["cd", "flash", "freeze", "dragon", "poison"]) a[key] -= dt;
     if (a.poison > 0 && mode !== "train") a.hp -= dt * a.rate;
@@ -835,7 +1127,11 @@ function tick(dt, elapsed = dt) {
   let x = stick?.dx || +!!keys.d - !!keys.a,
     y = stick?.dy || +!!keys.s - !!keys.w;
   if ((x || y) && hero.freeze <= 0)
-    move(hero, yaw + Math.atan2(x, -y), dt * 184);
+    move(
+      hero,
+      yaw + Math.atan2(x, -y),
+      dt * (zone === 2 && onRail(hero) ? 265 : 184),
+    );
   yaw += dt * 2.8 * (Number(!!keys.arrowright) - Number(!!keys.arrowleft));
   recoil = Math.max(0, recoil - dt);
   if (mode === "survive") {
@@ -852,6 +1148,10 @@ function tick(dt, elapsed = dt) {
   }
   for (let e of enemies) {
     if (mode === "train" || e.freeze > 0 || e.hp <= 0) continue;
+    if (e.boss) {
+      bossTick(e, dt);
+      continue;
+    }
     e.dir = hero.x > e.x ? 1 : -1;
     let fight = mode === "fight",
       d = dist(e, hero);
@@ -859,7 +1159,9 @@ function tick(dt, elapsed = dt) {
       move(
         e,
         angle(e, hero),
-        dt * (fight ? 110 : Math.min(155, 39 + wave * 6)),
+        dt *
+          (zone === 1 && onSnow(e) ? 0.52 : 1) *
+          (fight ? 110 : Math.min(155, 39 + wave * 6)),
       );
     if (e.cd <= 0 && d < (fight ? 300 : 42)) {
       if (fight) special(e, hero);
@@ -873,10 +1175,13 @@ function tick(dt, elapsed = dt) {
     s.x += dt * s.s * Math.cos(s.t);
     s.y += dt * s.s * Math.sin(s.t);
     let targets = s.src === hero ? enemies : [hero];
-    if (targets.some((e) => dist(e, s) < 20 + s.r)) {
+    if (targets.some((e) => dist(e, s) < (e.boss ? 36 : 20) + s.r)) {
       ring(s, s.blast || 21, s.col);
       for (let e of targets)
-        if (dist(e, s) < (s.blast || 20 + s.r)) hit(e, s.d, s.src);
+        if (dist(e, s) < (s.blast || (e.boss ? 36 : 20) + s.r)) {
+          elementalHit(e, s.d, s.src, s.element);
+          if (s.ice) e.freeze = 0.5;
+        }
       return false;
     }
     return s.x > 0 && s.x < span && s.y > 0 && s.y < depth;
@@ -965,6 +1270,50 @@ function road(col, x, y, w, h) {
     [x, y + h, 0],
   ]);
 }
+const pools = [
+  [80, 180],
+  [380, 390],
+  [130, 550],
+];
+function inPool(a) {
+  return pools.some(
+    ([x, y]) => a.x > x && a.x < x + 155 && a.y > y && a.y < y + 106,
+  );
+}
+function onRail(a) {
+  return Math.abs(a.x - 170) < 48 || Math.abs(a.x - 470) < 48;
+}
+function onSnow(a) {
+  return Math.abs(a.y - 200) < 50 || Math.abs(a.y - 550) < 50;
+}
+function terrain() {
+  if (zone === 1) {
+    road("#699cb6", 0, 0, 640, 720);
+    for (let y of [150, 500]) {
+      road("#e4f6ff", 0, y, 640, 100);
+      for (let i = 0; i < 16; i++)
+        road("#b3dcea", i * 40, y + ((i * 37) % 90), 28, 6);
+    }
+    for (let i = 0; i < 18; i++) road("#96cfe1", i * 37, (i * 61) % 700, 45, 4);
+  } else if (zone === 2) {
+    road("#25203f", 0, 0, 640, 720);
+    for (let x of [170, 470]) {
+      road("#563666", x - 48, 0, 96, 720);
+      for (let y = 0; y < 720; y += 32) road("#120d26", x - 48, y, 96, 11);
+      for (let d of [-31, 31]) road("#ff72f3", x + d, 0, 5, 720);
+    }
+  } else {
+    road("#38484a", 0, 0, 640, 720);
+    for (let x = 0; x < 640; x += 70) road("#1b2629", x, 0, 2, 720);
+    for (let y = 0; y < 720; y += 70) road("#1b2629", 0, y, 640, 2);
+    for (let [x, y] of pools) {
+      road("#1a291f", x - 6, y - 6, 167, 118);
+      road("#85d631", x, y, 155, 106);
+      for (let i = 0; i < 10; i++)
+        road("#d0fa58", x + i * 14, y + ((time * 14 + i * 35) % 99), 13, 5);
+    }
+  }
+}
 function city() {
   cs = Math.cos(yaw);
   sn = Math.sin(yaw);
@@ -980,9 +1329,9 @@ function city() {
   cameraY = hero.y - sn * followDistance + cs * shoulder;
   projectionCenter = W / 2 + (shoulder * focal) / (followDistance + 200);
   const sky = c.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0, "#352e54");
-  sky.addColorStop(0.66, "#dc7464");
-  sky.addColorStop(1, "#ffd991");
+  sky.addColorStop(0, zones[zone].sky[0]);
+  sky.addColorStop(0.66, zones[zone].sky[1]);
+  sky.addColorStop(1, zones[zone].sky[2]);
   c.fillStyle = sky;
   c.fillRect(0, 0, W, H);
   let sun = project({ x: 1800, y: -4000 }, 2080);
@@ -1022,45 +1371,52 @@ function city() {
         600 + ((i * 137) % 1400),
       );
     if (!p) continue;
-    c.fillStyle = i % 2 ? "#774556" : "#985569";
+    c.fillStyle = zone
+      ? ["", "#456d89", "#211744", "#234b47"][zone]
+      : i % 2
+        ? "#774556"
+        : "#985569";
     c.fillRect(p.x, p.y, p.k * 360, H);
     c.fillRect(p.x + p.k * 55, p.y - 105 * p.k, p.k * 95, 110 * p.k);
   }
   c.fillStyle = "#393743";
   c.fillRect(0, horizon, W, H);
-  road("#615961", 0, 0, span, depth);
-  road("#393945", 54, 54, 532, 612);
-  for (let i = 0; i < 12; i++) {
-    road("#c3a365", 314, 60 + i * 50, 4, 29);
-    road("#c3a365", 324, 60 + i * 50, 4, 29);
-    road("#837774", 55 + i * 44, 80, 25, 9);
-    road("#837774", 55 + i * 44, 620, 25, 9);
-  }
-  for (let i = 0; i < 12; i++) {
-    let y = 95 + i * 46;
-    road("#827778", 59, y, 5, 34);
-    road("#827778", 576, y, 5, 34);
-  }
-  for (let i = 0; i < 84; i++) {
-    let x = (i * 229) % 630,
-      y = (i * 137) % 710;
-    face(i % 4 ? "#2a2936" : "#827369", [
-      [x, y, 0],
-      [x + 4, y - 3, 0],
-      [x + 18, y + 11, 0],
-      [x + 6, y + 2, 0],
-    ]);
-  }
-  for (let i = 0; i < 8; i++) {
-    let y = i * 90;
-    face("#14122955", [
-      [0, y, 0],
-      [65 + ((i * 79) % 98), y, 0],
-      [123 + ((i * 79) % 98), y + 90, 0],
-      [0, y + 90, 0],
-    ]);
-    road("#93857f", 0, y, 53, 1.6);
-    road("#93857f", 586, y, 54, 1.6);
+  if (zone) terrain();
+  else {
+    road("#615961", 0, 0, span, depth);
+    road("#393945", 54, 54, 532, 612);
+    for (let i = 0; i < 12; i++) {
+      road("#c3a365", 314, 60 + i * 50, 4, 29);
+      road("#c3a365", 324, 60 + i * 50, 4, 29);
+      road("#837774", 55 + i * 44, 80, 25, 9);
+      road("#837774", 55 + i * 44, 620, 25, 9);
+    }
+    for (let i = 0; i < 12; i++) {
+      let y = 95 + i * 46;
+      road("#827778", 59, y, 5, 34);
+      road("#827778", 576, y, 5, 34);
+    }
+    for (let i = 0; i < 84; i++) {
+      let x = (i * 229) % 630,
+        y = (i * 137) % 710;
+      face(i % 4 ? "#2a2936" : "#827369", [
+        [x, y, 0],
+        [x + 4, y - 3, 0],
+        [x + 18, y + 11, 0],
+        [x + 6, y + 2, 0],
+      ]);
+    }
+    for (let i = 0; i < 8; i++) {
+      let y = i * 90;
+      face("#14122955", [
+        [0, y, 0],
+        [65 + ((i * 79) % 98), y, 0],
+        [123 + ((i * 79) % 98), y + 90, 0],
+        [0, y + 90, 0],
+      ]);
+      road("#93857f", 0, y, 53, 1.6);
+      road("#93857f", 586, y, 54, 1.6);
+    }
   }
   const light = c.createLinearGradient(0, horizon, 0, H);
   light.addColorStop(0, "#ffae8540");
@@ -1089,6 +1445,44 @@ function city() {
           ? view(side === 1 ? 640 : 0, u + w / 2)
           : view(u + w / 2, side === 0 ? 0 : 720);
       if (d < -w || Math.abs(l) > w + ((d + w) * W) / (2 * focal)) continue;
+      if (zone === 1) {
+        for (let row = 0; row < 1 + (id % 3); row++) {
+          wall(
+            ["#325e78", "#995659", "#467887"][(id + row) % 3],
+            u,
+            row * 55,
+            w,
+            54,
+          );
+          for (let k = 0; k < 10; k++)
+            wall("#11243a55", u + (k * w) / 10, row * 55, 3, 51);
+          wall("#e0faff", u, row * 55 + 51, w, 5);
+        }
+        if (id % 3 === 0) {
+          wall("#26394c", u + 12, 55, 7, 145);
+          wall("#26394c", u + 2, 194, w, 8);
+          wall("#26394c", u + 75, 146, 2, 49);
+        }
+        continue;
+      }
+      if (zone === 3) {
+        wall("#243137", u, 0, w, 95);
+        wall("#77874e", u, 60, w, 9);
+        wall("#354343", u + 16, 95, w - 32, h * 0.6);
+        wall("#526457", u + 23, 95, 14, h * 0.6);
+        for (let t = 0; t < 3; t++)
+          wall("#b9ef50", u + 16, 95 + h * 0.6 - t * 13, w - 32, 5);
+        continue;
+      }
+      if (zone === 2) {
+        wall("#201a39", u, 0, w, h);
+        wall("#fa5cdc", u, 0, 3, h);
+        for (let k = 0; k < h - 65; k += 18)
+          wall(k % 4 ? "#62479a" : "#34739a", u + 8, 65 + k, w - 16, 6);
+        wall("#68efff", u, 57, w, 3);
+        wall("#101124", u + 8, 0, w - 16, 54);
+        continue;
+      }
       wall(
         ["#584859", "#70535a", "#484554", "#8a635e"][id % 4],
         u,
@@ -1121,8 +1515,8 @@ function city() {
     }
   }
   for (let [x, y, text] of [
-    [320, 2, "EVACUATE"],
-    [638, 350, "HOTEL"],
+    [320, 2, ["EVACUATE", "PIER 07", "EXPRESS", "REACTOR 9"][zone]],
+    [638, 350, ["HOTEL", "DOCKS", "TRACK 2", "DANGER"][zone]],
     [2, 480, "NO ENTRY"],
     [320, 718, "SECTOR 09"],
   ]) {
@@ -1130,7 +1524,7 @@ function city() {
     if (!p || p.k > 5) continue;
     c.fillStyle = "#251e2b";
     c.fillRect(p.x - 58 * p.k, p.y - 19 * p.k, 116 * p.k, 26 * p.k);
-    label(text, p.x, p.y, 20 * p.k, "#ff995e");
+    label(text, p.x, p.y, 20 * p.k, zones[zone].accent);
   }
   // Broken street lights on the two sidewalks.
   for (let [x, y, d] of [
@@ -1175,9 +1569,12 @@ function hands(survival) {
   }
   const dark = "#181827",
     metal = "#646577",
-    col = survival
-      ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
-      : colors[power];
+    col =
+      survival && zone && weapon
+        ? zones[zone].accent
+        : survival
+          ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
+          : colors[power];
   shape("#333950", 10, -32, 57, -76, 143, 88, 48, 87);
   shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
   shape(col, 7, -28, 49, -50, 58, -38, 15, -15);
@@ -1188,6 +1585,51 @@ function hands(survival) {
     c.shadowBlur = 25;
     oval(15, -126, 25 + 3 * Math.sin(time * 6), 26, col);
     oval(9, -134, 10, 10, "#fff8cb");
+  } else if (zone === 1 && weapon === 1) {
+    c.strokeStyle = "#cefbff";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(19, -236);
+    c.lineTo(-20, -84);
+    c.lineTo(54, 33);
+    c.stroke();
+    shape(
+      col,
+      19,
+      -236,
+      53,
+      -171,
+      34,
+      -73,
+      67,
+      -20,
+      54,
+      33,
+      50,
+      -12,
+      18,
+      -73,
+      42,
+      -166,
+    );
+    shape(
+      "#fafaff",
+      -20,
+      -84,
+      28,
+      -144,
+      20,
+      -142,
+      35,
+      -159,
+      31,
+      -136,
+      29,
+      -141,
+    );
+  } else if (weapon === 4 && (zone === 1 || zone === 3)) {
+    shape("#545369", 8, -82, 60, -224, 72, -219, 22, -78);
+    shape(col, 40, -208, 98, -224, 92, -167, 54, -180, 25, -166, 12, -215);
   } else if (weapon === 4) {
     shape(col, 9, -87, 85, -246, 88, -208, 25, -76);
     shape("#edb947", -8, -106, 46, -84, 41, -74, -12, -96);
@@ -1317,6 +1759,16 @@ function draw() {
     if (!p || Math.abs(p.x - W / 2) > W * 0.5 + 40 * p.k) continue;
     let s = Math.min(p.k, W / 56, H / 89);
     oval(p.x, horizon + (eyeHeight - 1) * p.k, 20 * s, 5 * s, "#100d2477");
+    if (a.boss) {
+      let size = Math.min(2.25 * s, W / 84, H / 90);
+      bossSprite(
+        a,
+        p.x,
+        Math.min(H * 0.68, horizon + eyeHeight * p.k) - 20 * size,
+        size,
+      );
+      continue;
+    }
     fighter(
       p.x,
       thirdPerson ? p.y : horizon + 15 * s,
@@ -1404,7 +1856,7 @@ function draw() {
   c.lineWidth = 9;
   c.strokeRect(0, 0, 640, 720);
   for (let a of enemies) {
-    c.fillStyle = "#ff5f5d";
+    c.fillStyle = a.boss ? "#ffdd44" : "#ff5f5d";
     c.fillRect(a.x - 23, a.y - 23, 46, 46);
   }
   if (survival)
@@ -1417,7 +1869,24 @@ function draw() {
   c.rotate(yaw);
   shape("#72faff", 85, 0, -42, -46, -42, 46);
   c.restore();
-  if (time < 6 && H > 450) label("Swipe to turn", W / 2, 132, 17, "white");
+  const boss = enemies.find((a) => a.boss);
+  if (boss) {
+    let width = Math.min(W * 0.61, 320),
+      y = H < 450 ? 124 : 169;
+    c.fillStyle = "#101025ec";
+    c.fillRect((W - width) / 2, y - 17, width, 31);
+    label(
+      boss.name + " • " + (boss.timer < 1 ? "Watch out! " : "") + boss.skill,
+      W / 2,
+      y,
+      16,
+      boss.col,
+      width - 8,
+    );
+    c.fillStyle = boss.col;
+    c.fillRect((W - width) / 2, y + 5, (width * boss.hp) / boss.max, 6);
+  } else if (time < 6 && H > 450)
+    label("Swipe to turn", W / 2, 132, 17, "white");
   c.fillStyle = "#110f28";
   c.fillRect(0, 0, W, 56);
   label(
