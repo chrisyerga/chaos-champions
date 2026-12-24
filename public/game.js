@@ -87,7 +87,7 @@ const zones = [
   {
     name: "Reactor 9",
     gear: ["Darts", "Acid jet", "Meltdown", "Cleaver"],
-    tip: "Toxic pools hurt zombies • Acid attacks",
+    tip: "Dodge acid throws • Toxic pools hurt zombies",
     sky: ["#0a2330", "#297060", "#dafc52"],
     accent: "#b8ff51",
     pins: [
@@ -1090,6 +1090,62 @@ function attack() {
       blast: weapon === 3 ? [128, 150, 95, 165][zone] : 0,
     });
 }
+// Stagger throws across the horde. Lock the landing point before launch.
+let nextThrow = 0;
+const acidRadius = 49;
+function throwAcid(e, d, dt) {
+  if (e.windup > 0) {
+    e.windup -= dt;
+    if (e.windup <= 0) {
+      const target = e.aim;
+      shots.push({
+        acid: true,
+        x: e.x,
+        y: e.y,
+        src: e,
+        start: { x: e.x, y: e.y },
+        target,
+        progress: 0,
+        duration: 0.6 + dist(e, target) / 660,
+        col: "#bfff24",
+      });
+      e.aim = null;
+      e.cd = 0.8;
+    }
+    return true;
+  }
+  if (time < nextThrow || time < (e.throwReady || 0) || d < 115 || d > 415)
+    return false;
+  e.aim = { x: hero.x, y: hero.y };
+  e.windup = 0.68;
+  e.throwReady = time + 5;
+  nextThrow = time + Math.max(1.15, 2.4 - wave * 0.045);
+  return true;
+}
+function flyAcid(s, dt) {
+  s.progress = Math.min(1, s.progress + dt / s.duration);
+  s.x = s.start.x + (s.target.x - s.start.x) * s.progress;
+  s.y = s.start.y + (s.target.y - s.start.y) * s.progress;
+  if (s.progress < 1) return true;
+  ring(s, acidRadius, s.col);
+  if (dist(hero, s.target) <= acidRadius) {
+    hit(hero, 10);
+    hero.acidFlash = time + 0.28;
+  }
+  return false;
+}
+function acidMarker(target) {
+  const points = [];
+  for (let i = 0; i < 20; i++) {
+    const t = (i * Math.PI) / 10;
+    points.push([
+      target.x + acidRadius * Math.cos(t),
+      target.y + acidRadius * Math.sin(t),
+      0.3,
+    ]);
+  }
+  face("#baff2166", points);
+}
 function tick(dt, elapsed = dt) {
   time += dt;
   if (loading > 0) {
@@ -1098,6 +1154,7 @@ function tick(dt, elapsed = dt) {
   }
   if (mode === "survive" && !enemies.length) {
     wave++;
+    nextThrow = time + 0.8;
 
     const bossRound = wave % 10 === 0;
     if (bossRound) spawnBoss();
@@ -1155,6 +1212,7 @@ function tick(dt, elapsed = dt) {
     e.dir = hero.x > e.x ? 1 : -1;
     let fight = mode === "fight",
       d = dist(e, hero);
+    if (mode === "survive" && zone === 3 && throwAcid(e, d, dt)) continue;
     if (d > 36)
       move(
         e,
@@ -1172,6 +1230,7 @@ function tick(dt, elapsed = dt) {
     }
   }
   shots = shots.filter((s) => {
+    if (s.acid) return flyAcid(s, dt);
     s.x += dt * s.s * Math.cos(s.t);
     s.y += dt * s.s * Math.sin(s.t);
     let targets = s.src === hero ? enemies : [hero];
@@ -1748,6 +1807,10 @@ function draw() {
   let survival = mode === "survive",
     training = mode === "train";
   city();
+  if (zone === 3) {
+    for (const a of enemies) if (a.aim) acidMarker(a.aim);
+    for (const s of shots) if (s.acid) acidMarker(s.target);
+  }
   if (survival) drawShop();
   const actors = thirdPerson ? [...enemies, hero] : [...enemies];
   for (let a of actors.sort((a, b) => view(b.x, b.y)[1] - view(a.x, a.y)[1])) {
@@ -1769,11 +1832,30 @@ function draw() {
       );
       continue;
     }
+    if (a.aim) {
+      c.save();
+      c.shadowColor = "#c1ff00";
+      c.shadowBlur = 15 + 10 * Math.sin(time * 14);
+      oval(
+        p.x,
+        (thirdPerson ? p.y : horizon + 15 * s) - 7 * s,
+        23 * s,
+        24 * s,
+        "#bfff2a88",
+      );
+      c.restore();
+    }
     fighter(
       p.x,
       thirdPerson ? p.y : horizon + 15 * s,
       a.dragon > 0 ? s * 1.4 : s,
-      a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : colors[a.i] || "#925388",
+      a.flash > 0
+        ? "white"
+        : a.freeze > 0
+          ? "cyan"
+          : a.aim
+            ? "#d1ff31"
+            : colors[a.i] || "#925388",
       a.i < 0,
       -1,
     );
@@ -1787,6 +1869,19 @@ function draw() {
     }
   }
   for (let a of shots) {
+    if (a.acid) {
+      const t = a.progress;
+      const p = project(a, 36 * (1 - t) + 200 * t * (1 - t));
+      if (p) {
+        const r = Math.min(35, p.k * 10);
+        oval(p.x, p.y, r, r, a.col);
+        c.fillStyle = "#faffb4";
+        c.beginPath();
+        c.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.31, 0, 7);
+        c.fill();
+      }
+      continue;
+    }
     let p = project(a, 35);
     if (p)
       oval(p.x, p.y, Math.min(38, p.k * a.r), Math.min(38, p.k * a.r), a.col);
@@ -1815,6 +1910,21 @@ function draw() {
   if (hero.flash > 0) {
     c.fillStyle = survival && shield > 0 ? "#59dfff44" : "#ff292944";
     c.fillRect(0, 0, W, H);
+  }
+  if (zone === 3) {
+    const threat =
+      enemies.some((a) => a.aim && dist(hero, a.aim) <= acidRadius) ||
+      shots.some((s) => s.acid && dist(hero, s.target) <= acidRadius);
+    if (threat) {
+      const y = H * 0.555;
+      c.fillStyle = "#111825ef";
+      c.fillRect(W / 2 - 74, y - 21, 148, 30);
+      label("Acid! Dodge!", W / 2, y + 1, 22, "#caff32");
+    }
+    if (hero.acidFlash > time) {
+      c.fillStyle = "#b4ff0033";
+      c.fillRect(0, 0, W, H);
+    }
   }
   if (survival && brokenAt !== null && time - brokenAt < 1.6) {
     const y = H * 0.6,
