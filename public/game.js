@@ -525,6 +525,242 @@ function refreshCombo() {
   comboButton.disabled = seconds > 0;
   comboButton.style.color = seconds ? "#ccc4df" : "#ffdf38";
 }
+// Combo choreography is visual only. Hit timing still runs in tick().
+const comboUses = Array(8).fill(0);
+let comboStart = -Infinity,
+  styleIndex = 0;
+function comboPose() {
+  const t = (time - comboStart) / 1.05;
+  if (t < 0 || t >= 1) return null;
+  const turn = styleIndex === 1 ? -1 : 1;
+  const u = styleIndex === 2 ? t * t * (3 - 2 * t) : t;
+  const phase = u * Math.PI,
+    swing = Math.sin(phase * 2) * turn;
+  const lift = Math.sin(phase),
+    beat = Math.sin(phase * 3),
+    pulse = beat * beat;
+  let dx = 0,
+    dy = 0,
+    roll = 0;
+  switch (power) {
+    case 0:
+      dx = beat * lift * turn;
+      dy = -pulse * 0.55;
+      roll = dx * 0.75;
+      break;
+    case 1:
+      dx = swing * 0.65;
+      dy = -lift;
+      roll = -swing * 0.45;
+      break;
+    case 2:
+      dx = turn * 0.35 * Math.sin(phase * 12) * lift;
+      dy = -Math.pow(lift, 4);
+      roll = dx;
+      break;
+    case 3:
+      dx = turn * lift * Math.tanh(5 * Math.sin(phase * 4));
+      dy = -0.36 * pulse;
+      roll = dx * 0.64;
+      break;
+    case 4:
+      dy =
+        u < 0.46
+          ? -Math.sin((u / 0.46) * Math.PI)
+          : 0.26 * Math.sin(((u - 0.46) / 0.54) * Math.PI);
+      roll = turn * dy * 0.5;
+      break;
+    case 5:
+      dx = swing;
+      dy = -0.45 * lift + 0.28 * Math.sin(phase * 4);
+      roll = -swing * 0.7;
+      break;
+    case 6:
+      dx = turn * lift * Math.sin(phase * 6);
+      dy = -lift * 0.8;
+      roll = turn * phase * 4;
+      break;
+    case 7:
+      dx = swing * 0.75;
+      dy = -lift * (1 + 0.18 * Math.sin(phase * 6));
+      roll = swing * 0.5;
+      break;
+  }
+  if (styleIndex === 2) {
+    dx += 0.45 * lift;
+    dy -= 0.26 * pulse;
+    roll -= 0.45 * lift;
+  }
+  return { t, u, dx, dy, roll, turn, lift, pulse };
+}
+function comboArt() {
+  const pose = comboPose();
+  if (!pose || !enemies.length) return;
+  const { t, u, turn, lift } = pose;
+  const target = project(enemies[0], 28);
+  if (!target) return;
+  const color = colors[power],
+    r = Math.min(W * 0.25, H * 0.2, 55 + target.k * 26);
+  c.save();
+  c.translate(target.x, target.y);
+  c.scale((turn * r) / 100, r / 100);
+  if (styleIndex === 2) c.rotate(-0.5 * lift);
+  c.globalAlpha = Math.min(1, (1 - t) * 4);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.shadowColor = color;
+  c.shadowBlur = 8;
+  function trace(points, width, tint = color) {
+    c.strokeStyle = tint;
+    c.lineWidth = width;
+    c.beginPath();
+    for (let [x, y] of points) c.lineTo(x, y);
+    c.stroke();
+  }
+  for (let j = 0; j < 3; j++) {
+    const f = (u - j * 0.16) / 0.68;
+    if (f < 0 || f > 1) continue;
+    const side = j === 1 ? -1 : 1,
+      arc = Math.sin(Math.PI * f);
+    c.save();
+    c.globalAlpha *= Math.min(1, arc * 3);
+    switch (power) {
+      case 0: {
+        const trail = [];
+        for (let n = 0; n < 10; n++) {
+          let a = Math.max(0, f - n * 0.018);
+          trail.push([
+            side * (1 - a) * 115,
+            (1 - a) * 72 - Math.sin(a * Math.PI) * (80 + j * 22),
+          ]);
+        }
+        trace(trail, 14);
+        trace(trail, 5, "#ffed86");
+        oval(...trail[0], 9, 9, "#fff8b6");
+        break;
+      }
+      case 1:
+        c.translate((j - 1) * 41, 48);
+        c.rotate((j - 1) * 0.24);
+        shape(color, -17, 0, 0, -130 * arc, 17, 0, 0, 13);
+        trace(
+          [
+            [0, 0],
+            [0, -110 * arc],
+          ],
+          4,
+          "white",
+        );
+        break;
+      case 2: {
+        const path = [[55 * (j - 1), -245]];
+        for (let n = 1; n < 10; n++)
+          path.push([
+            55 * (j - 1) * (1 - n / 10) +
+              Math.sin(n * 83 + j + Math.floor(f * 12)) * 21,
+            n * 24 - 245,
+          ]);
+        path.push([0, 0]);
+        trace(path, 9);
+        trace(path, 3, "white");
+        break;
+      }
+      case 3:
+        c.rotate(j * 2.1);
+        trace(
+          [
+            [-95 + 95 * f, -70 + 70 * f],
+            [0, 0],
+            [100 * f, 78 * f],
+          ],
+          15,
+        );
+        trace(
+          [
+            [-85 + 85 * f, -62 + 62 * f],
+            [95 * f, 73 * f],
+          ],
+          3,
+          "white",
+        );
+        break;
+      case 4:
+        c.beginPath();
+        c.ellipse(0, 51, 140 * f, 36 * f, 0, 0, Math.PI * 2);
+        c.strokeStyle = color;
+        c.lineWidth = 8 * (1 - f);
+        c.stroke();
+        for (let n = -3; n <= 3; n++)
+          oval(
+            n * 34 * f,
+            52 - arc * (35 + 15 * Math.cos(n * 7 + j)),
+            5,
+            6,
+            color,
+          );
+        break;
+      case 5:
+        for (let n = 0; n < 7; n++) {
+          let a = f * 5 + n * 0.35 + j * 2.1;
+          oval(
+            Math.cos(a) * (1 - f) * 105,
+            Math.sin(a) * (1 - f) * 78,
+            10 - n,
+            10 - n,
+            color,
+          );
+        }
+        break;
+      case 6:
+        for (let n = 0; n < 4; n++) {
+          let y = 72 - f * 125 - n * 14;
+          c.beginPath();
+          c.ellipse(
+            0,
+            y,
+            35 + f * 65 + n * 4,
+            13,
+            0.12,
+            f * 9 + n,
+            f * 9 + n + 4.5,
+          );
+          c.strokeStyle = n % 2 ? color : "#c6faff";
+          c.lineWidth = 4;
+          c.stroke();
+        }
+        break;
+      case 7:
+        for (let d of [-1, 1]) {
+          c.save();
+          c.scale(d, 1);
+          shape(
+            color,
+            8,
+            10,
+            42,
+            -48 * arc,
+            122,
+            -95 * arc,
+            88,
+            -8,
+            65,
+            -20,
+            58,
+            15,
+            30,
+            0,
+            14,
+            30,
+          );
+          c.restore();
+        }
+        break;
+    }
+    c.restore();
+  }
+  c.restore();
+}
+
 function combo() {
   if (
     !running ||
@@ -534,6 +770,8 @@ function combo() {
     !enemies.length
   )
     return;
+  comboStart = time;
+  styleIndex = comboUses[power]++ % 3;
   comboLeft = 30;
   comboHits = 2;
   nextHit = time + 0.18;
@@ -569,6 +807,7 @@ cameraButton.onclick = () => {
 function play(m) {
   last = performance.now();
   loading = 0;
+  comboStart = -Infinity;
   mode = m;
   if (m !== "survive") zone = 0;
   weapons = [".12 Magnum", ...zones[zone].gear];
@@ -1629,6 +1868,11 @@ function hands(survival) {
     H - (W > H ? 52 : 92) + Math.sin(time * 3) * 3 + recoil * 58,
   );
   c.scale(s, s);
+  const pose = comboPose();
+  if (pose) {
+    c.translate(pose.dx * 88, pose.dy * 87);
+    c.rotate(Math.sin(pose.roll) * 0.68);
+  }
   if (loading) {
     const tilt = Math.sin((Math.PI * loading) / reloadSeconds[weapon]);
     c.translate(0, tilt * 60);
@@ -1642,7 +1886,8 @@ function hands(survival) {
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
           : colors[power];
-  shape("#333950", 10, -32, 57, -76, 143, 88, 48, 87);
+  if (pose) shape("#333950", 10, -32, 57, -76, 190, 300, 72, 300);
+  else shape("#333950", 10, -32, 57, -76, 143, 88, 48, 87);
   shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
   shape(col, 7, -28, 49, -50, 58, -38, 15, -15);
   if (!survival) {
@@ -1764,11 +2009,17 @@ function drawChampion(survival) {
   c.scale(s, s);
   oval(0, 0, 21, 5, "#15112777");
   c.translate(0, -20 - Math.abs(stride) * 0.5);
+  const pose = comboPose();
+  if (pose) {
+    c.translate(pose.dx * 19, pose.dy * 29);
+    c.rotate(pose.roll * 0.5);
+    if (power === 3) c.globalAlpha = 1 - 0.68 * pose.pulse;
+  }
   for (let d of [-1, 1]) {
     if (hero.dragon > 0)
       shape(tint, 0, 0, 39 * d, -30, 31 * d, 10, 22 * d, 4, 16 * d, 13);
     oval(8 * d, 15 + d * stride, 7, 5, dark);
-    oval(15 * d, 4 - d * stride, 6, 7, dark);
+    oval(15 * d, 4 - d * stride - (pose ? pose.pulse * 16 : 0), 6, 7, dark);
   }
   oval(0, 6, 13, 11, tint);
   shape(dark, -10, 1, 9, 9, 6, 13, -12, 5);
@@ -1913,6 +2164,7 @@ function draw() {
     c.stroke();
     c.globalAlpha = 1;
   }
+  comboArt();
   if (!thirdPerson) hands(survival);
   if (survival) shopHint();
   if (hero.flash > 0) {
