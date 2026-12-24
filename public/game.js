@@ -172,7 +172,6 @@ let power = 0,
   running = false,
   W,
   H,
-  bottom,
   hero,
   enemies,
   shots,
@@ -236,7 +235,6 @@ function resize() {
   screenGame.width = W * ratio;
   screenGame.height = H * ratio;
   c.setTransform(ratio, 0, 0, ratio, 0, 0);
-  bottom = H - (W > H ? 82 : 170);
 }
 onresize = resize;
 resize();
@@ -288,13 +286,14 @@ function play(m) {
   shots = [];
   effects = [];
   enemies = [];
-  stick = held = null;
+  look = stick = held = null;
   keys = {};
-  hero = unit(W / 2, bottom * 0.76, 100, power);
+  yaw = -Math.PI / 2;
+  recoil = 0;
+  hero = unit(320, 500, 100, power);
   rival = (power + 1 + Math.floor(Math.random() * 7)) % 8;
-  if (m === "fight") enemies.push(unit(W / 2, 110, 140, rival));
-  if (m === "train")
-    enemies.push(unit(W / 2, Math.max(95, bottom * 0.35), 1000, -1));
+  if (m === "fight") enemies.push(unit(320, 210, 140, rival));
+  if (m === "train") enemies.push(unit(320, 300, 1000, -1));
   bar.innerHTML = "";
   bar.style.gridTemplateColumns =
     m === "survive" ? "" : m === "train" ? "1fr 1fr 1fr" : "1fr";
@@ -327,8 +326,8 @@ function button(name, fn) {
 let credits, owned, notice, until;
 const prices = [0, 300, 600, 1200, 200];
 function rack(i) {
-  if (i === 4) return { x: 51, y: (bottom + 125) / 2 };
-  return { x: (W * (i - 0.5)) / 3, y: 88 };
+  if (i === 4) return { x: 0, y: 360 };
+  return { x: (span * (i - 0.5)) / 3, y: 0 };
 }
 function near(i) {
   return dist(hero, rack(i)) < 84;
@@ -374,7 +373,14 @@ function updateShop() {
 function drawShop() {
   updateShop();
   for (let i = 1; i <= 4; i++) {
-    let { x, y } = rack(i),
+    let p = project(rack(i), 42);
+    if (!p) continue;
+    c.save();
+    c.translate(p.x, p.y);
+    let scale = Math.min(1.4, Math.max(0.52, p.k));
+    c.scale(scale, scale);
+    let x = 0,
+      y = 0,
       col = ["", "#42e6ff", "#ffac48", "#ff5353", "#e2faff"][i];
     c.fillStyle = "#11132b";
     c.fillRect(x - 46, y - 29, 92, 52);
@@ -409,14 +415,17 @@ function drawShop() {
       14,
       col,
     );
+    c.restore();
   }
+}
+function shopHint() {
   const ready = prices.findIndex(
     (price, i) => !owned[i] && credits >= price && near(i),
   );
   const hint =
     time < until ? notice : ready > 0 ? "Tap Buy " + weapons[ready] : "";
   if (hint) {
-    let y = W > H ? H - 77 : H - 204;
+    let y = W > H ? H - 67 : H - 218;
     c.fillStyle = "#100d25e6";
     c.fillRect(W / 2 - 146, y - 18, 292, 24);
     label(hint, W / 2, y, 15, "#ffdf38");
@@ -442,7 +451,7 @@ function pauseGame() {
     panel.hidden = true;
     last = performance.now();
     running = true;
-    stick = held = null;
+    look = stick = held = null;
     keys = {};
   };
 }
@@ -458,8 +467,8 @@ function move(a, t, s) {
   bound(a);
 }
 function bound(a) {
-  a.x = Math.max(22, Math.min(W - 22, a.x));
-  a.y = Math.max(85, Math.min(bottom, a.y));
+  a.x = Math.max(22, Math.min(span - 22, a.x));
+  a.y = Math.max(22, Math.min(depth - 22, a.y));
 }
 function ring(a, r, col, target) {
   effects.push({ x: a.x, y: a.y, r, col, target, life: 0.32 });
@@ -530,12 +539,20 @@ function special(a, b) {
   }
   ring(a, 38, col, b);
   ring(b, 52, col);
+  if (a === hero || i === 3) yaw = angle(hero, enemies[0]);
   hit(b, [30, 18, 27, 24, 32, 15, 21, 28][i] * k, a);
 }
 function attack() {
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
-  let b = enemies.reduce((p, q) => (dist(hero, p) < dist(hero, q) ? p : q)),
-    t = angle(hero, b);
+  recoil = 0.16;
+  let visible = enemies.filter((a) => Math.abs(bearing(a)) < 0.42);
+  let b = visible.sort((p, q) => dist(hero, p) - dist(hero, q))[0];
+  if (mode !== "survive") {
+    b = enemies[0];
+    yaw = angle(hero, b);
+  }
+  let t = b ? angle(hero, b) : yaw;
+  if (!b) b = { x: hero.x + Math.cos(t) };
   hero.dir = b.x > hero.x ? 1 : -1;
   if (mode !== "survive") return special(hero, b);
   hero.cd = [0.46, 0.17, 0.62, 1.05, 0.38][weapon];
@@ -563,14 +580,14 @@ function tick(dt, elapsed = dt) {
     wave++;
     hero.hp = Math.min(100, hero.hp + 15);
     for (let j = 0; j < Math.min(4 + wave * 2, 55); j++) {
-      let e = unit(Math.random() * W, 90, 24 + wave * 4, -1);
+      let e = unit(Math.random() * span, 90, 24 + wave * 4, -1);
       if (j % 2) {
-        e.x = Math.random() < 0.5 ? 20 : W - 20;
-        e.y = 90 + Math.random() * (bottom - 90);
+        e.x = Math.random() < 0.5 ? 20 : span - 20;
+        e.y = 90 + Math.random() * (depth - 90);
       }
       if (dist(e, hero) < 135) {
-        e.x = hero.x < W / 2 ? W - 20 : 20;
-        e.y = hero.y < bottom / 2 ? bottom : 90;
+        e.x = hero.x < span / 2 ? span - 20 : 20;
+        e.y = hero.y < depth / 2 ? depth : 90;
       }
       enemies.push(e);
     }
@@ -582,7 +599,10 @@ function tick(dt, elapsed = dt) {
   }
   let x = stick?.dx || +!!keys.d - !!keys.a,
     y = stick?.dy || +!!keys.s - !!keys.w;
-  if ((x || y) && hero.freeze <= 0) move(hero, Math.atan2(y, x), dt * 184);
+  if ((x || y) && hero.freeze <= 0)
+    move(hero, yaw + Math.atan2(x, -y), dt * 184);
+  yaw += dt * 2.8 * (Number(!!keys.arrowright) - Number(!!keys.arrowleft));
+  recoil = Math.max(0, recoil - dt);
   if (mode === "survive") {
     if (held != null || keys[" "]) attack();
   } else {
@@ -624,7 +644,7 @@ function tick(dt, elapsed = dt) {
         if (dist(e, s) < (s.blast || 20 + s.r)) hit(e, s.d, s.src);
       return false;
     }
-    return s.x > 0 && s.x < W && s.y > 0 && s.y < H;
+    return s.x > 0 && s.x < span && s.y > 0 && s.y < depth;
   });
   effects = effects.filter((e) => (e.life -= dt) > 0);
   enemies = enemies.filter((e) => {
@@ -649,83 +669,358 @@ function label(str, x, y, size = 20, col = "white") {
   c.textAlign = "center";
   c.fillText(str, x, y);
 }
+// Street coordinates are independent of display size. Project from eye height.
+let yaw = -Math.PI / 2,
+  look,
+  recoil = 0,
+  focal,
+  horizon,
+  cs,
+  sn;
+const span = 640,
+  depth = 720;
+function bearing(a) {
+  let t = angle(hero, a) - yaw;
+  return Math.atan2(Math.sin(t), Math.cos(t));
+}
+function view(x, y) {
+  let dx = x - hero.x,
+    dy = y - hero.y;
+  return [dy * cs - dx * sn, dx * cs + dy * sn];
+}
+function project(a, z = 32) {
+  const [side, d] = view(a.x, a.y);
+  if (d < 5) return null;
+  return {
+    x: W / 2 + (side * focal) / d,
+    y: horizon + ((38 - z) * focal) / d,
+    k: focal / d,
+  };
+}
+function face(col, points) {
+  let vertices = points.map(([x, y, z]) => [...view(x, y), z]);
+  let clipped = [];
+  for (let i = 0; i < vertices.length; i++) {
+    let a = vertices[i],
+      b = vertices[(i + 1) % vertices.length];
+    if (a[1] >= 2) clipped.push(a);
+    if (a[1] >= 2 != b[1] >= 2) {
+      let t = (2 - a[1]) / (b[1] - a[1]);
+      clipped.push([a[0] + (b[0] - a[0]) * t, 2, a[2] + (b[2] - a[2]) * t]);
+    }
+  }
+  if (clipped.length < 3) return;
+  c.beginPath();
+  for (let [x, d, z] of clipped)
+    c.lineTo(W / 2 + (x * focal) / d, horizon + ((38 - z) * focal) / d);
+  c.closePath();
+  c.fillStyle = col;
+  c.fill();
+}
+function road(col, x, y, w, h) {
+  face(col, [
+    [x, y, 0],
+    [x + w, y, 0],
+    [x + w, y + h, 0],
+    [x, y + h, 0],
+  ]);
+}
+function city() {
+  cs = Math.cos(yaw);
+  sn = Math.sin(yaw);
+  focal = Math.min(W * 0.81, H * 0.93);
+  horizon = H * 0.435;
+  const sky = c.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, "#352e54");
+  sky.addColorStop(0.66, "#dc7464");
+  sky.addColorStop(1, "#ffd991");
+  c.fillStyle = sky;
+  c.fillRect(0, 0, W, H);
+  let sun = project({ x: 1800, y: -4000 }, 2080);
+  if (sun) {
+    c.fillStyle = "#ffe7a0";
+    c.beginPath();
+    c.arc(sun.x, sun.y, focal * 0.105, 0, 7);
+    c.fill();
+  }
+  for (let i = 0; i < 82; i++) {
+    let t = (i * 2 * Math.PI) / 82,
+      p = project(
+        { x: 320 + 3000 * Math.cos(t), y: 360 + 3000 * Math.sin(t) },
+        600 + ((i * 137) % 1400),
+      );
+    if (!p) continue;
+    c.fillStyle = i % 2 ? "#774556" : "#985569";
+    c.fillRect(p.x, p.y, p.k * 360, H);
+    c.fillRect(p.x + p.k * 55, p.y - 105 * p.k, p.k * 95, 110 * p.k);
+  }
+  c.fillStyle = "#393743";
+  c.fillRect(0, horizon, W, H);
+  road("#615961", 0, 0, span, depth);
+  road("#393945", 54, 54, 532, 612);
+  for (let i = 0; i < 12; i++) {
+    road("#c3a365", 314, 60 + i * 50, 4, 29);
+    road("#c3a365", 324, 60 + i * 50, 4, 29);
+    road("#837774", 55 + i * 44, 80, 25, 9);
+    road("#837774", 55 + i * 44, 620, 25, 9);
+  }
+  for (let i = 0; i < 12; i++) {
+    let y = 95 + i * 46;
+    road("#827778", 59, y, 5, 34);
+    road("#827778", 576, y, 5, 34);
+  }
+  for (let i = 0; i < 84; i++) {
+    let x = (i * 229) % 630,
+      y = (i * 137) % 710;
+    face(i % 4 ? "#2a2936" : "#827369", [
+      [x, y, 0],
+      [x + 4, y - 3, 0],
+      [x + 18, y + 11, 0],
+      [x + 6, y + 2, 0],
+    ]);
+  }
+  for (let side = 0; side < 4; side++) {
+    let len = side % 2 ? depth : span;
+    function wall(col, u, z, w, h) {
+      let v = u + w;
+      let at = (s, l) =>
+        side % 2 ? [side === 1 ? 640 : 0, s, l] : [s, side === 0 ? 0 : 720, l];
+      face(col, [at(u, z), at(v, z), at(v, z + h), at(u, z + h)]);
+    }
+    for (let j = 0; j < 6; j++) {
+      let w = len / 6,
+        u = j * w,
+        id = j + side * 6,
+        h = 118 + ((id * 83) % 210);
+      let [l, d] =
+        side % 2
+          ? view(side === 1 ? 640 : 0, u + w / 2)
+          : view(u + w / 2, side === 0 ? 0 : 720);
+      if (d < -w || Math.abs(l) > w + ((d + w) * W) / (2 * focal)) continue;
+      wall(
+        ["#584859", "#70535a", "#484554", "#8a635e"][id % 4],
+        u,
+        0,
+        w + 0.2,
+        h,
+      );
+      wall("#302d41", u, 0, 6, h + 14);
+      wall("#3c3442", u, h - 7, w, 8);
+      wall("#272839", u + 10, 0, w - 20, 53);
+      for (let k = 1; k < 7; k++) wall("#534855", u + 11, k * 7, w - 22, 2);
+      wall(id % 3 ? "#973e41" : "#356164", u + 5, 52, w - 10, 13);
+      for (let z = 76; z < h - 19; z += 32)
+        for (let n = 0; n < 4; n++) {
+          let a = u + 11 + (n * (w - 10)) / 4;
+          wall((n + j + z + side) % 13 ? "#242536" : "#e79156", a, z, 15, 21);
+          if ((n + j + z) % 3 === 0) wall("#8b675b", a - 2, z + 8, 19, 4);
+        }
+      for (let n = 0; n < 4; n++)
+        wall("#433844", u + 13 + n * 19, h, 12, (n * 11 + j * 5) % 25);
+      if (id % 3 === 1) {
+        wall("#242336", u + 25, h + 7, 48, 31);
+        wall("#242336", u + 31, h, 4, 12);
+        wall("#242336", u + 64, h, 4, 12);
+      }
+    }
+  }
+  for (let [x, y, text] of [
+    [320, 2, "EVACUATE"],
+    [638, 350, "HOTEL"],
+    [2, 480, "NO ENTRY"],
+    [320, 718, "SECTOR 09"],
+  ]) {
+    let p = project({ x, y }, 78);
+    if (!p || p.k > 5) continue;
+    c.fillStyle = "#251e2b";
+    c.fillRect(p.x - 58 * p.k, p.y - 19 * p.k, 116 * p.k, 26 * p.k);
+    label(text, p.x, p.y, 20 * p.k, "#ff995e");
+  }
+  // Broken street lights on the two sidewalks.
+  for (let [x, y, d] of [
+    [42, 195, 1],
+    [595, 330, -1],
+    [592, 570, -1],
+    [45, 540, 1],
+  ]) {
+    const t = x + d * 21;
+    face("#242334", [
+      [x - 3, y, 0],
+      [x + 3, y, 0],
+      [t + 2, y, 115],
+      [t - 2, y, 115],
+    ]);
+    face("#242334", [
+      [t - 2, y, 111],
+      [t, y, 116],
+      [t + 36 * d, y, 120],
+      [t + 37 * d, y, 115],
+    ]);
+    face("#f7ae64", [
+      [t + 19 * d, y, 115],
+      [t + 37 * d, y, 116],
+      [t + 37 * d, y, 112],
+      [t + 19 * d, y, 111],
+    ]);
+  }
+}
+function hands(survival) {
+  c.save();
+  let s = Math.min(W / 365, H / 500, 1.65);
+  c.translate(
+    W * 0.51,
+    H - (W > H ? 52 : 92) + Math.sin(time * 3) * 3 + recoil * 58,
+  );
+  c.scale(s, s);
+  const dark = "#181827",
+    metal = "#646577",
+    col = survival
+      ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
+      : colors[power];
+  shape("#333950", 10, -32, 57, -76, 143, 88, 48, 87);
+  shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
+  shape(col, 7, -28, 49, -50, 58, -38, 15, -15);
+  if (!survival) {
+    for (let j = 0; j < 4; j++)
+      oval(3 + j * 12, -84 - Math.sin(j) * 11, 8, 15, metal);
+    c.shadowColor = col;
+    c.shadowBlur = 25;
+    oval(15, -126, 25 + 3 * Math.sin(time * 6), 26, col);
+    oval(9, -134, 10, 10, "#fff8cb");
+  } else if (weapon === 4) {
+    shape(col, 9, -87, 85, -246, 88, -208, 25, -76);
+    shape("#edb947", -8, -106, 46, -84, 41, -74, -12, -96);
+  } else {
+    let top = -134 - weapon * 18,
+      w = 19 + weapon * 5;
+    shape(
+      dark,
+      -w,
+      top,
+      7,
+      top - 3,
+      30 + w,
+      -92,
+      29 + w,
+      -48,
+      3,
+      -52,
+      -w,
+      top + 19,
+    );
+    shape(metal, -w, top, 7, top - 3, 30 + w, -92, 3, -94);
+    shape("#35384a", 3, -94, 30 + w, -92, 29 + w, -48, 3, -52);
+    shape(col, 8, -87, 24 + w, -86, 24 + w, -80, 8, -81);
+    c.fillStyle = dark;
+    c.fillRect(-10, top - 6, 7, 9);
+    if (recoil > 0)
+      shape(
+        "#fff4ad",
+        -15,
+        top,
+        -40,
+        top - 23,
+        -17,
+        top - 18,
+        -11,
+        top - 55,
+        0,
+        top - 22,
+        25,
+        top - 36,
+        8,
+        top,
+      );
+  }
+  c.restore();
+}
 function draw() {
   let survival = mode === "survive",
     training = mode === "train";
-  c.fillStyle = survival ? "#153235" : "#20204a";
-  c.fillRect(0, 0, W, H);
-  c.strokeStyle = "#ffffff0c";
-  c.lineWidth = 2;
-  for (let x = -H; x < W + H; x += 56) {
-    c.beginPath();
-    c.moveTo(x, 0);
-    c.lineTo(x + H, H);
-    c.moveTo(x, 0);
-    c.lineTo(x - H, H);
-    c.stroke();
-  }
-  c.strokeStyle = "#ffffff25";
-  c.lineWidth = 5;
-  c.strokeRect(8, 60, W - 16, bottom - 28);
-  c.beginPath();
-  c.arc(W / 2, bottom / 2 + 40, Math.min(W, bottom) * 0.32, 0, 7);
-  c.stroke();
+  city();
   if (survival) drawShop();
-  for (let a of [...enemies, hero]) {
-    let player = a === hero,
-      col = player && survival ? "#39bcff" : colors[a.i] || "#8756c4";
-    oval(a.x, a.y + 17, 21, 6, "#0005");
+  for (let a of [...enemies].sort((a, b) => dist(hero, b) - dist(hero, a))) {
+    let p = project(a, 23);
+    if (!p || Math.abs(p.x - W / 2) > W * 0.5 + 40 * p.k) continue;
+    let s = Math.min(p.k, W / 56, H / 89);
+    oval(p.x, horizon + 37 * p.k, 20 * s, 5 * s, "#100d2477");
     fighter(
-      a.x,
-      a.y,
-      a.dragon > 0 ? 1.55 : 0.95,
-      a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : col,
+      p.x,
+      horizon + 15 * s,
+      a.dragon > 0 ? s * 1.4 : s,
+      a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : colors[a.i] || "#925388",
       a.i < 0,
-      a.dir,
-      a.dragon > 0,
+      -1,
     );
-    if (player && survival) {
-      c.save();
-      c.translate(a.x, a.y);
-      c.scale(a.dir, 1);
-      if (weapon === 4)
-        shape("#effaff", 12, 3, 30, -22, 39, -27, 36, -16, 17, 7);
-      else {
-        c.fillStyle = ["#f6ecab", "#36eaff", "#f09847", "#ff6437"][weapon];
-        c.fillRect(11, -5, 15 + weapon * 5, 5 + weapon * 2);
-        c.fillStyle = "#181728";
-        c.fillRect(23 + weapon * 5, -6, 5, 7 + weapon * 2);
-      }
-      c.restore();
+    let y = Math.max(74, horizon - 26 * s);
+    if (training) label("Target", p.x, y, 17);
+    else {
+      c.fillStyle = "#241c30";
+      c.fillRect(p.x - 25, y, 50, 6);
+      c.fillStyle = "#ff5954";
+      c.fillRect(p.x - 25, y, (50 * a.hp) / a.max, 6);
     }
-    if (a.poison > 0) oval(a.x + 20, a.y - 18, 4, 4, "lime");
-    if (training && !player) {
-      label("Target", a.x, a.y - 37, 16);
-      continue;
-    }
-    c.fillStyle = "#100d25";
-    c.fillRect(a.x - 22, a.y - 40, 44, 6);
-    c.fillStyle = player ? "#55ff9a" : "#ff5252";
-    c.fillRect(a.x - 22, a.y - 40, 44 * Math.max(0, a.hp / a.max), 6);
-    if (player) label("YOU", a.x, a.y + 35, 14, "#ffde4a");
   }
-  for (let s of shots) oval(s.x, s.y, s.r, s.r, s.col);
+  for (let a of shots) {
+    let p = project(a, 35);
+    if (p)
+      oval(p.x, p.y, Math.min(38, p.k * a.r), Math.min(38, p.k * a.r), a.col);
+  }
   for (let e of effects) {
+    let p = project(e.target || e, 36);
+    if (!p) continue;
     if (e.reward) {
-      label("+100", e.x, e.y - 45 + 40 * e.life, 20, "gold");
+      label("+100", p.x, p.y - 45 + 40 * e.life, 20, "gold");
       continue;
     }
     c.globalAlpha = e.life / 0.32;
     c.strokeStyle = e.col;
-    c.lineWidth = 6;
+    c.lineWidth = 5;
     c.beginPath();
     if (e.target) {
-      c.moveTo(e.x, e.y);
-      c.lineTo(e.target.x, e.target.y);
-    } else c.arc(e.x, e.y, e.r * (1 - e.life / 0.32), 0, 7);
+      c.moveTo(W * 0.54, H * 0.8);
+      c.lineTo(p.x, p.y);
+    } else
+      c.arc(p.x, p.y, Math.min(200, e.r * p.k * (1 - e.life / 0.32)), 0, 7);
     c.stroke();
     c.globalAlpha = 1;
   }
+  hands(survival);
+  if (survival) shopHint();
+  if (hero.flash > 0) {
+    c.fillStyle = "#ff292944";
+    c.fillRect(0, 0, W, H);
+  }
+  c.strokeStyle = "#fff";
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(W / 2, horizon, 6, 0, 7);
+  c.stroke();
+  c.save();
+  c.translate(53, 109);
+  c.fillStyle = "#0f1224cb";
+  c.fillRect(-44, -44, 88, 88);
+  c.scale(0.087, 0.087);
+  c.rotate(-yaw - Math.PI / 2);
+  c.translate(-320, -360);
+  c.strokeStyle = "#a4acc1";
+  c.lineWidth = 9;
+  c.strokeRect(0, 0, 640, 720);
+  for (let a of enemies) {
+    c.fillStyle = "#ff5f5d";
+    c.fillRect(a.x - 23, a.y - 23, 46, 46);
+  }
+  if (survival)
+    for (let i = 1; i < 5; i++) {
+      let a = rack(i);
+      c.fillStyle = "gold";
+      c.fillRect(a.x - 27, a.y - 27, 54, 54);
+    }
+  c.translate(hero.x, hero.y);
+  c.rotate(yaw);
+  shape("#72faff", 85, 0, -42, -46, -42, 46);
+  c.restore();
+  if (time < 6) label("Swipe to turn", W / 2, 82, 17, "white");
   c.fillStyle = "#110f28";
   c.fillRect(0, 0, W, 56);
   label(
@@ -774,14 +1069,21 @@ function controlY() {
 screenGame.onpointerdown = (e) => {
   if (!running) return;
   screenGame.setPointerCapture(e.pointerId);
-  if (e.clientX > W / 2) {
+  if (Math.hypot(e.clientX - (W - 70), e.clientY - controlY()) < 64) {
     held = e.pointerId;
     attack();
+  } else if (e.clientX > W / 2 || e.clientY < controlY() - 80) {
+    look = { id: e.pointerId, x: e.clientX };
   } else {
     stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
   }
 };
 screenGame.onpointermove = (e) => {
+  if (look?.id === e.pointerId) {
+    yaw += ((e.clientX - look.x) * 3.8) / Math.min(W, 520);
+    look.x = e.clientX;
+    return;
+  }
   if (stick?.id !== e.pointerId) return;
   let dx = e.clientX - stick.x,
     dy = e.clientY - stick.y,
@@ -794,6 +1096,7 @@ screenGame.onlostpointercapture =
   screenGame.onpointerup =
     (e) => {
       if (stick?.id === e.pointerId) stick = null;
+      if (look?.id === e.pointerId) look = null;
       if (held === e.pointerId) held = null;
     };
 onkeydown = (e) => {
