@@ -35,7 +35,13 @@ const colors = [
   "#63acff",
   "#fc5188",
 ];
-const weapons = ["Sword", "Blaster", "Shotgun", "Rocket launcher"];
+const weapons = [
+  ".12 Magnum",
+  "Blaster",
+  "Shotgun",
+  "Rocket launcher",
+  "Sword",
+];
 let c = ctx;
 function shape(fill, ...p) {
   c.beginPath();
@@ -274,8 +280,8 @@ function play(m) {
   }
   if (m === "survive") {
     credits = 0;
-    owned = [true, false, false, false];
-    notice = "Move to a wall gun, then tap its button";
+    owned = [true, false, false, false, false];
+    notice = "Move to a wall weapon, then tap its button";
     until = 6;
     equip(0);
   }
@@ -287,8 +293,9 @@ function button(name, fn) {
   bar.append(b);
 }
 let credits, owned, notice, until;
-const prices = [0, 300, 600, 1200];
+const prices = [0, 300, 600, 1200, 200];
 function rack(i) {
+  if (i === 4) return { x: 51, y: (bottom + 125) / 2 };
   return { x: (W * (i - 0.5)) / 3, y: 88 };
 }
 function near(i) {
@@ -316,9 +323,10 @@ function equip(i) {
 function updateShop() {
   Array.from(bar.children).forEach((b, j) => {
     let ready = !owned[j] && near(j) && credits >= prices[j];
+    let short = j === 3 ? "Rocket" : weapons[j];
     let title = owned[j]
-      ? weapons[j]
-      : (ready ? "Buy " : "") + weapons[j] + " · " + prices[j];
+      ? short
+      : (ready ? "Buy " : "") + short + " " + prices[j];
     if (b.textContent !== title) b.textContent = title;
     b.style.color =
       weapon === j
@@ -333,18 +341,35 @@ function updateShop() {
 }
 function drawShop() {
   updateShop();
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 4; i++) {
     let { x, y } = rack(i),
-      col = ["", "#42e6ff", "#ffac48", "#ff5353"][i];
+      col = ["", "#42e6ff", "#ffac48", "#ff5353", "#e2faff"][i];
     c.fillStyle = "#11132b";
     c.fillRect(x - 46, y - 29, 92, 52);
     c.lineWidth = near(i) ? 4 : 2;
     c.strokeStyle = near(i) ? "white" : col;
     c.strokeRect(x - 46, y - 29, 92, 52);
     c.fillStyle = col;
-    c.fillRect(x - 20, y - 20, 25 + 6 * i, 5 + 2 * i);
-    c.fillRect(x - 16, y - 14, 7, 10);
-    c.fillRect(x + 5 + 6 * i, y - 22, 5, 10 + 2 * i);
+    if (i === 4) {
+      shape(
+        col,
+        x - 17,
+        y - 17,
+        x + 19,
+        y - 17,
+        x + 26,
+        y - 13,
+        x + 19,
+        y - 9,
+        x - 17,
+        y - 9,
+      );
+      c.fillRect(x - 22, y - 22, 5, 18);
+    } else {
+      c.fillRect(x - 20, y - 20, 25 + 6 * i, 5 + 2 * i);
+      c.fillRect(x - 16, y - 14, 7, 10);
+      c.fillRect(x + 5 + 6 * i, y - 22, 5, 10 + 2 * i);
+    }
     label(
       (i === 3 ? "Rocket" : weapons[i]) + " " + (owned[i] ? "✓" : prices[i]),
       x,
@@ -480,8 +505,8 @@ function attack() {
     t = angle(hero, b);
   hero.dir = b.x > hero.x ? 1 : -1;
   if (mode !== "survive") return special(hero, b);
-  hero.cd = [0.38, 0.17, 0.62, 1.05][weapon];
-  if (!weapon) {
+  hero.cd = [0.46, 0.17, 0.62, 1.05, 0.38][weapon];
+  if (weapon === 4) {
     ring(hero, 95, "#fff");
     for (let e of enemies) if (dist(hero, e) < 105) hit(e, 48, hero);
     return;
@@ -493,9 +518,9 @@ function attack() {
       t: t + j * 0.14,
       s: weapon === 3 ? 340 : 560,
       r: weapon === 3 ? 10 : 5,
-      d: [0, 16, 24, 145][weapon],
+      d: [25, 16, 24, 145][weapon],
       src: hero,
-      col: weapon === 3 ? "orange" : "cyan",
+      col: weapon === 3 ? "orange" : weapon === 0 ? "#fffba1" : "cyan",
       blast: weapon === 3 ? 128 : 0,
     });
 }
@@ -619,9 +644,10 @@ function draw() {
       c.save();
       c.translate(a.x, a.y);
       c.scale(a.dir, 1);
-      if (!weapon) shape("#effaff", 12, 3, 30, -22, 39, -27, 36, -16, 17, 7);
+      if (weapon === 4)
+        shape("#effaff", 12, 3, 30, -22, 39, -27, 36, -16, 17, 7);
       else {
-        c.fillStyle = ["", "#36eaff", "#f09847", "#ff6437"][weapon];
+        c.fillStyle = ["#f6ecab", "#36eaff", "#f09847", "#ff6437"][weapon];
         c.fillRect(11, -5, 15 + weapon * 5, 5 + weapon * 2);
         c.fillStyle = "#181728";
         c.fillRect(23 + weapon * 5, -6, 5, 7 + weapon * 2);
