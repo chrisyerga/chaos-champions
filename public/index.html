@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+  /><title>Chaos Champions</title>
+  <style>
+    @font-face {
+      font-family: Bang;
+      src: url(font.woff2);
+    }
+    * {
+      box-sizing: border-box;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      margin: 0;
+      background: #101129;
+      color: white;
+      text-align: center;
+      font:
+        20px Bang,
+        Impact,
+        sans-serif;
+      letter-spacing: 1px;
+      overflow: hidden;
+    }
+    main {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(#ffffff13 1px, transparent 2px) 0 0/9px 9px,
+        radial-gradient(ellipse at center, #5031a7, #110e2a 78%);
+    }
+    h1 {
+      font-size: min(17vw, 11vh, 110px);
+      line-height: 0.85;
+      transform: rotate(-6deg);
+      margin: 0 0 5vh;
+      text-shadow:
+        0 6px #141025,
+        0 10px #8231d5;
+      -webkit-text-stroke: 0.065em #141025;
+      paint-order: stroke fill;
+    }
+    h1 b {
+      display: block;
+      font-size: 1.45em;
+      color: #ffdb35;
+      text-shadow:
+        0 0.05em #f46a20,
+        0 0.09em #141025;
+    }
+    button {
+      font: inherit;
+      letter-spacing: inherit;
+      color: white;
+      background: #323058;
+      border: 2px solid #8177af;
+      border-radius: 12px;
+      box-shadow: 0 4px #09091f;
+      cursor: pointer;
+      padding: 8px;
+    }
+    button:active {
+      transform: translateY(3px);
+    }
+    section {
+      display: flex;
+      gap: 3vw;
+      margin: 2vh auto;
+    }
+    section button {
+      width: min(43vw, 34vh, 300px);
+      padding: 0 0 12px;
+      overflow: hidden;
+      border: 3px solid var(--c);
+      background: #17152f;
+      font-size: min(8vw, 6vh, 48px);
+      color: var(--c);
+      transform: skewY(-3deg);
+    }
+    section canvas {
+      display: block;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    small {
+      display: block;
+      font: bold min(3vw, 2.6vh, 16px) system-ui;
+      color: white;
+      letter-spacing: 0;
+    }
+    #game {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+    }
+    #bar {
+      position: fixed;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(96%, 600px);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    #bar button {
+      font-size: clamp(15px, 4vw, 22px);
+      min-height: 46px;
+      padding: 3px;
+      letter-spacing: 0.5px;
+    }
+    #pause {
+      position: fixed;
+      right: 8px;
+      top: max(8px, env(safe-area-inset-top));
+      width: 44px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-height: 500px) and (orientation: landscape) {
+      main {
+        flex-direction: row;
+        gap: 5vw;
+      }
+      h1 {
+        margin: 0;
+      }
+      section {
+        margin: 0;
+      }
+      #label {
+        display: none;
+      }
+      #bar {
+        width: 54%;
+      }
+    }
+  </style>
+  <canvas id="game"></canvas>
+  <div id="bar"></div>
+  <button id="pause" hidden>Ⅱ</button>
+  <main id="menu">
+    <h1><b>Chaos</b>Champions</h1>
+    <div id="label">★ &nbsp; Choose your mode &nbsp; ★</div>
+    <section>
+      <button style="--c: #ffb52b" onclick="start(false)">
+        <canvas width="500" height="470"></canvas>Fighting<small
+          >8 superpowers</small
+        >
+      </button>
+      <button style="--c: #abf652" onclick="start(true)">
+        <canvas width="500" height="470"></canvas>Survival<small
+          >Endless zombies</small
+        >
+      </button>
+    </section>
+  </main>
+  <main id="panel" hidden>
+    <h1 id="result"></h1>
+    <div>
+      <button id="again"></button>
+      <button onclick="location.reload()">Main menu</button>
+    </div>
+  </main>
+  <script src="game.js"></script>
+</html>
