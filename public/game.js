@@ -340,6 +340,7 @@ function play(m) {
     rounds = capacity.slice();
     reserve = capacity.map((n) => 2 * n);
     shield = 0;
+    brokenAt = null;
     credits = 0;
     owned = [true, false, false, false, false];
     notice = "Move to a wall weapon, then tap its button";
@@ -365,7 +366,8 @@ reloadBtn.style.cssText =
   "position:fixed;right:22px;width:96px;height:46px;font-size:18px;letter-spacing:.5px;background:#24223d;z-index:1";
 document.body.append(reloadBtn);
 let reserve = [],
-  shield = 0;
+  shield = 0,
+  brokenAt = null;
 const supply = $("supply");
 function refreshStore() {
   $("cleared").textContent = "Wave " + wave + " clear!  •  Shop";
@@ -380,10 +382,16 @@ function refreshStore() {
       .join("   •   ");
   $("ammoDeal").disabled = credits < 100;
   $("medDeal").disabled = credits < 150 || hero.hp >= 100;
-  $("shieldDeal").disabled = credits < 300 || shield >= 50;
+  $("shieldDeal").disabled = credits < 300 || shield > 0;
   $("medDeal").querySelector("b").textContent = hero.hp >= 100 ? "Full" : "150";
   $("shieldDeal").querySelector("b").textContent =
-    shield >= 50 ? "Full" : "300";
+    shield > 0 ? "Active" : "300";
+  $("shieldDeal").querySelector("small").textContent =
+    shield > 0
+      ? shield + " / 50 protection left"
+      : brokenAt !== null
+        ? "Broken! Buy a new shield"
+        : "Breaks after 50 damage";
   $("continueWave").textContent = "Start wave " + (wave + 1);
 }
 function openStore() {
@@ -413,7 +421,10 @@ deal("ammoDeal", 100, () =>
   }),
 );
 deal("medDeal", 150, () => (hero.hp = Math.min(100, hero.hp + 40)));
-deal("shieldDeal", 300, () => (shield = 50));
+deal("shieldDeal", 300, () => {
+  shield = 50;
+  brokenAt = null;
+});
 $("continueWave").onclick = () => {
   if (supply.hidden) return;
   supply.hidden = true;
@@ -470,7 +481,17 @@ function statusBar(survival, training) {
   if (survival) {
     c.fillStyle = "#110f28db";
     c.fillRect(W - 110, 60, 104, weapon === 4 ? 25 : 48);
-    label("Shield " + shield, W - 58, 78, 16, "#72dfff");
+    label(
+      brokenAt !== null ? "Broken" : "Shield " + shield + "/50",
+      W - 58,
+      77,
+      15,
+      brokenAt !== null ? "#ff9576" : "#72dfff",
+    );
+    c.fillStyle = "#464465";
+    c.fillRect(W - 100, 81, 84, 4);
+    c.fillStyle = shield <= 10 ? "#ffbc51" : "#72dfff";
+    c.fillRect(W - 100, 81, (84 * shield) / 50, 4);
     if (weapon !== 4)
       label("Spare " + reserve[weapon], W - 58, 99, 16, "#ffdf70");
   }
@@ -673,6 +694,7 @@ function hit(a, d, src) {
     if (mode === "survive" && a === hero) {
       const absorbed = Math.min(d, shield);
       shield -= absorbed;
+      if (absorbed > 0 && shield === 0) brokenAt = time;
       d -= absorbed;
     }
     a.hp -= d;
@@ -1339,8 +1361,24 @@ function draw() {
   if (!thirdPerson) hands(survival);
   if (survival) shopHint();
   if (hero.flash > 0) {
-    c.fillStyle = "#ff292944";
+    c.fillStyle = survival && shield > 0 ? "#59dfff44" : "#ff292944";
     c.fillRect(0, 0, W, H);
+  }
+  if (survival && brokenAt !== null && time - brokenAt < 1.6) {
+    const y = H * 0.6,
+      age = time - brokenAt;
+    c.save();
+    c.globalAlpha = Math.min(1, (1.6 - age) * 3);
+    for (let j = 0; j < 12 && age < 0.55; j++) {
+      let t = (j * Math.PI) / 6,
+        x = W / 2 + Math.cos(t) * (69 + age * 190),
+        sy = y + Math.sin(t) * (23 + age * 120) + age * age * 170;
+      shape("#87eaff", x - 4, sy - 5, x + 6, sy, x - 2, sy + 9);
+    }
+    c.fillStyle = "#101027ee";
+    c.fillRect(W / 2 - 88, y - 22, 176, 36);
+    label("Shield broken!", W / 2, y + 5, 24, "#ffb378");
+    c.restore();
   }
   c.strokeStyle = "#fff";
   c.lineWidth = 2;
