@@ -272,7 +272,13 @@ function play(m) {
     button("Powers", () => finish("Training", true));
     button("Fight!", () => play("fight"));
   }
-  if (m === "survive") equip(weapon);
+  if (m === "survive") {
+    credits = 0;
+    owned = [true, false, false, false];
+    notice = "Move to a wall gun, then tap its button";
+    until = 6;
+    equip(0);
+  }
 }
 function button(name, fn) {
   let b = document.createElement("button");
@@ -280,11 +286,84 @@ function button(name, fn) {
   b.onclick = fn;
   bar.append(b);
 }
+let credits, owned, notice, until;
+const prices = [0, 300, 600, 1200];
+function rack(i) {
+  return { x: (W * (i - 0.5)) / 3, y: 88 };
+}
+function near(i) {
+  return dist(hero, rack(i)) < 84;
+}
 function equip(i) {
+  if (!running) return;
+  if (!owned[i]) {
+    until = time + 2;
+    if (credits < prices[i]) {
+      notice = "Need " + (prices[i] - credits) + " more credits";
+      return;
+    }
+    if (!near(i)) {
+      notice = "Move closer to the " + weapons[i];
+      return;
+    }
+    credits -= prices[i];
+    owned[i] = true;
+    notice = weapons[i] + " unlocked!";
+  }
   weapon = i;
-  Array.from(bar.children).forEach(
-    (b, j) => (b.style.color = i === j ? "#ffdf38" : "white"),
+  updateShop();
+}
+function updateShop() {
+  Array.from(bar.children).forEach((b, j) => {
+    let ready = !owned[j] && near(j) && credits >= prices[j];
+    let title = owned[j]
+      ? weapons[j]
+      : (ready ? "Buy " : "") + weapons[j] + " · " + prices[j];
+    if (b.textContent !== title) b.textContent = title;
+    b.style.color =
+      weapon === j
+        ? "#ffdf38"
+        : owned[j]
+          ? "white"
+          : ready
+            ? "#96ff65"
+            : "#c2bcd6";
+    b.style.borderColor = ready ? "#96ff65" : "#8177af";
+  });
+}
+function drawShop() {
+  updateShop();
+  for (let i = 1; i <= 3; i++) {
+    let { x, y } = rack(i),
+      col = ["", "#42e6ff", "#ffac48", "#ff5353"][i];
+    c.fillStyle = "#11132b";
+    c.fillRect(x - 46, y - 29, 92, 52);
+    c.lineWidth = near(i) ? 4 : 2;
+    c.strokeStyle = near(i) ? "white" : col;
+    c.strokeRect(x - 46, y - 29, 92, 52);
+    c.fillStyle = col;
+    c.fillRect(x - 20, y - 20, 25 + 6 * i, 5 + 2 * i);
+    c.fillRect(x - 16, y - 14, 7, 10);
+    c.fillRect(x + 5 + 6 * i, y - 22, 5, 10 + 2 * i);
+    label(
+      (i === 3 ? "Rocket" : weapons[i]) + " " + (owned[i] ? "✓" : prices[i]),
+      x,
+      y + 14,
+      14,
+      col,
+    );
+  }
+  const ready = prices.findIndex(
+    (price, i) => !owned[i] && credits >= price && near(i),
   );
+  const hint =
+    time < until ? notice : ready > 0 ? "Tap Buy " + weapons[ready] : "";
+  if (hint) {
+    let y = W > H ? H - 77 : H - 204;
+    c.fillStyle = "#100d25e6";
+    c.fillRect(W / 2 - 146, y - 18, 292, 24);
+    label(hint, W / 2, y, 15, "#ffdf38");
+  }
 }
 function finish(title, back = false) {
   running = false;
@@ -414,10 +493,10 @@ function attack() {
       t: t + j * 0.14,
       s: weapon === 3 ? 340 : 560,
       r: weapon === 3 ? 10 : 5,
-      d: [0, 16, 14, 62][weapon],
+      d: [0, 16, 24, 145][weapon],
       src: hero,
       col: weapon === 3 ? "orange" : "cyan",
-      blast: weapon === 3 ? 100 : 0,
+      blast: weapon === 3 ? 128 : 0,
     });
 }
 function tick(dt) {
@@ -482,6 +561,10 @@ function tick(dt) {
   enemies = enemies.filter((e) => {
     if (e.hp > 0) return true;
     kills++;
+    if (mode === "survive") {
+      credits += 100;
+      effects.push({ x: e.x, y: e.y, life: 0.8, reward: true });
+    }
     nextWave = time + 1.25;
     return false;
   });
@@ -518,6 +601,7 @@ function draw() {
   c.beginPath();
   c.arc(W / 2, bottom / 2 + 40, Math.min(W, bottom) * 0.32, 0, 7);
   c.stroke();
+  if (survival) drawShop();
   for (let a of [...enemies, hero]) {
     let player = a === hero,
       col = player && survival ? "#39bcff" : colors[a.i] || "#8756c4";
@@ -557,6 +641,10 @@ function draw() {
   }
   for (let s of shots) oval(s.x, s.y, s.r, s.r, s.col);
   for (let e of effects) {
+    if (e.reward) {
+      label("+100", e.x, e.y - 45 + 40 * e.life, 20, "gold");
+      continue;
+    }
     c.globalAlpha = e.life / 0.32;
     c.strokeStyle = e.col;
     c.lineWidth = 6;
@@ -572,7 +660,7 @@ function draw() {
   c.fillRect(0, 0, W, 56);
   label(
     survival
-      ? "Wave " + wave + "   •   " + kills + " KOs"
+      ? "Wave " + wave + "   •   " + kills + " KOs  •  " + credits + " credits"
       : names[power] +
           "  Lv " +
           level(power) +
