@@ -275,12 +275,39 @@ function combo() {
   attack();
   refreshCombo();
 }
+const cameraButton = document.createElement("button");
+cameraButton.id = "camera";
+cameraButton.hidden = true;
+cameraButton.style.cssText =
+  "position:fixed;top:63px;left:50%;transform:translateX(-50%);width:min(112px,30vw);height:44px;font-size:clamp(14px,4vw,18px);padding:2px;letter-spacing:.5px;background:#17152fdd";
+document.body.append(cameraButton);
+let thirdPerson = false;
+try {
+  thirdPerson = localStorage.chaosView === "third";
+} catch {}
+function cameraLabel() {
+  cameraButton.textContent = thirdPerson ? "1st person" : "3rd person";
+  cameraButton.setAttribute(
+    "aria-label",
+    "Switch to " + (thirdPerson ? "first" : "third") + " person",
+  );
+}
+cameraLabel();
+cameraButton.onclick = () => {
+  if (!running) return;
+  thirdPerson = !thirdPerson;
+  cameraLabel();
+  try {
+    localStorage.chaosView = thirdPerson ? "third" : "first";
+  } catch {}
+};
 function play(m) {
   last = performance.now();
   loading = 0;
   mode = m;
   picker.hidden = panel.hidden = true;
   pauseBtn.hidden = false;
+  cameraButton.hidden = false;
   running = true;
   time = kills = wave = 0;
   shots = [];
@@ -360,6 +387,7 @@ function refreshStore() {
   $("continueWave").textContent = "Start wave " + (wave + 1);
 }
 function openStore() {
+  cameraButton.hidden = true;
   running = false;
   reloadBtn.hidden = pauseBtn.hidden = bar.hidden = true;
   shots = [];
@@ -393,6 +421,7 @@ $("continueWave").onclick = () => {
   look = stick = held = null;
   keys = {};
   last = performance.now();
+  cameraButton.hidden = false;
   running = true;
 };
 function fillMagazine() {
@@ -578,7 +607,7 @@ function shopHint() {
   const hint =
     time < until ? notice : ready > 0 ? "Tap Buy " + weapons[ready] : "";
   if (hint) {
-    let y = W > H ? H - 78 : H - 255;
+    let y = W > H ? H - 78 : thirdPerson ? H * 0.485 : H - 255;
     c.fillStyle = "#100d25e6";
     c.fillRect(W / 2 - 146, y - 18, 292, 24);
     label(hint, W / 2, y, 15, "#ffdf38");
@@ -586,6 +615,7 @@ function shopHint() {
 }
 function finish(title, back = false) {
   reloadBtn.hidden = true;
+  cameraButton.hidden = true;
   running = false;
   pauseBtn.hidden = true;
   bar.innerHTML = "";
@@ -598,6 +628,7 @@ function finish(title, back = false) {
 function pauseGame() {
   if (!running) return;
   reloadBtn.hidden = true;
+  cameraButton.hidden = true;
   running = false;
   panel.hidden = false;
   $("result").textContent = "Paused";
@@ -605,6 +636,7 @@ function pauseGame() {
   $("again").onclick = () => {
     panel.hidden = true;
     last = performance.now();
+    cameraButton.hidden = false;
     running = true;
     look = stick = held = null;
     keys = {};
@@ -865,17 +897,18 @@ function bearing(a) {
   let t = angle(hero, a) - yaw;
   return Math.atan2(Math.sin(t), Math.cos(t));
 }
+let cameraX, cameraY, eyeHeight, followDistance, projectionCenter;
 function view(x, y) {
-  let dx = x - hero.x,
-    dy = y - hero.y;
+  let dx = x - cameraX,
+    dy = y - cameraY;
   return [dy * cs - dx * sn, dx * cs + dy * sn];
 }
 function project(a, z = 32) {
   const [side, d] = view(a.x, a.y);
   if (d < 5) return null;
   return {
-    x: W / 2 + (side * focal) / d,
-    y: horizon + ((38 - z) * focal) / d,
+    x: projectionCenter + (side * focal) / d,
+    y: horizon + ((eyeHeight - z) * focal) / d,
     k: focal / d,
   };
 }
@@ -894,7 +927,10 @@ function face(col, points) {
   if (clipped.length < 3) return;
   c.beginPath();
   for (let [x, d, z] of clipped)
-    c.lineTo(W / 2 + (x * focal) / d, horizon + ((38 - z) * focal) / d);
+    c.lineTo(
+      projectionCenter + (x * focal) / d,
+      horizon + ((eyeHeight - z) * focal) / d,
+    );
   c.closePath();
   c.fillStyle = col;
   c.fill();
@@ -911,7 +947,16 @@ function city() {
   cs = Math.cos(yaw);
   sn = Math.sin(yaw);
   focal = Math.min(W * 0.81, H * 0.93);
-  horizon = H * 0.435;
+  horizon = H * (thirdPerson ? 0.32 : 0.435);
+  eyeHeight = thirdPerson ? 102 : 38;
+  followDistance = thirdPerson ? (focal * eyeHeight) / (H * 0.43) : 0;
+  // Pull back along the player's heading without changing the aim or collision origin.
+  const shoulder = thirdPerson
+    ? Math.min(54, (W * 0.18 * followDistance) / focal)
+    : 0;
+  cameraX = hero.x - cs * followDistance - sn * shoulder;
+  cameraY = hero.y - sn * followDistance + cs * shoulder;
+  projectionCenter = W / 2 + (shoulder * focal) / (followDistance + 200);
   const sky = c.createLinearGradient(0, 0, 0, horizon);
   sky.addColorStop(0, "#352e54");
   sky.addColorStop(0.66, "#dc7464");
@@ -1002,6 +1047,9 @@ function city() {
   c.fillStyle = light;
   c.fillRect(0, horizon, W, H - horizon);
   for (let side = 0; side < 4; side++) {
+    // Hide only the facade between the chase camera and the player.
+    if ([cameraY < 0, cameraX > span, cameraY > depth, cameraX < 0][side])
+      continue;
     let len = side % 2 ? depth : span;
     function wall(col, u, z, w, h) {
       let v = u + w;
@@ -1173,25 +1221,89 @@ function hands(survival) {
   }
   c.restore();
 }
+function drawChampion(survival) {
+  const p = project(hero, 0);
+  const s = Math.min(p.k, W / 110, H / 238);
+  const moving = stick?.dx || stick?.dy || keys.w || keys.a || keys.s || keys.d;
+  const stride = moving ? Math.sin(time * 13) * 3 : 0;
+  const tint = hero.freeze > 0 ? "cyan" : survival ? "#36bbff" : colors[power];
+  const dark = "#232039";
+  c.save();
+  c.translate(p.x, p.y);
+  c.scale(s, s);
+  oval(0, 0, 21, 5, "#15112777");
+  c.translate(0, -20 - Math.abs(stride) * 0.5);
+  for (let d of [-1, 1]) {
+    if (hero.dragon > 0)
+      shape(tint, 0, 0, 39 * d, -30, 31 * d, 10, 22 * d, 4, 16 * d, 13);
+    oval(8 * d, 15 + d * stride, 7, 5, dark);
+    oval(15 * d, 4 - d * stride, 6, 7, dark);
+  }
+  oval(0, 6, 13, 11, tint);
+  shape(dark, -10, 1, 9, 9, 6, 13, -12, 5);
+  if (survival && weapon !== 4) {
+    c.save();
+    c.translate(18, 2 + recoil * 29);
+    c.rotate(loading ? 0.85 : 0.24);
+    shape("#474459", -4, 3, -5, -16 - weapon * 4, 5, -16 - weapon * 4, 6, 1);
+    c.fillStyle = ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955"][weapon];
+    c.fillRect(-3, -14 - weapon * 4, 7, 3);
+    if (recoil > 0) oval(0, -20 - weapon * 4, 4, 7, "#ffdd59");
+    c.restore();
+  } else if (survival) shape("#d6f8ff", 16, 0, 32, -31, 34, -22, 20, 2);
+  else oval(20, -6, 6 + recoil * 15, 6 + recoil * 15, tint);
+  oval(0, -9, 17, 15, tint);
+  shape(
+    tint,
+    -14,
+    -15,
+    -19,
+    -30,
+    -7,
+    -24,
+    -6,
+    -35,
+    3,
+    -26,
+    14,
+    -32,
+    12,
+    -22,
+    17,
+    -24,
+    13,
+    -15,
+  );
+  shape(dark, -16, -10, 16, -10, 15, -4, -15, -4);
+  shape(tint, -3, -6, -28, -1 + stride, -24, 4, -34, 10 + stride, -8, 6);
+  oval(-4, -6, 5, 4, dark);
+  shape("#ffe37c", -3, -5, 4, -5, 0, 1, 5, 1, -3, 11, -1, 4, -6, 4);
+  c.restore();
+}
 function draw() {
   let survival = mode === "survive",
     training = mode === "train";
   city();
   if (survival) drawShop();
-  for (let a of [...enemies].sort((a, b) => dist(hero, b) - dist(hero, a))) {
+  const actors = thirdPerson ? [...enemies, hero] : [...enemies];
+  for (let a of actors.sort((a, b) => view(b.x, b.y)[1] - view(a.x, a.y)[1])) {
+    if (a === hero) {
+      drawChampion(survival);
+      continue;
+    }
     let p = project(a, 23);
     if (!p || Math.abs(p.x - W / 2) > W * 0.5 + 40 * p.k) continue;
     let s = Math.min(p.k, W / 56, H / 89);
-    oval(p.x, horizon + 37 * p.k, 20 * s, 5 * s, "#100d2477");
+    oval(p.x, horizon + (eyeHeight - 1) * p.k, 20 * s, 5 * s, "#100d2477");
     fighter(
       p.x,
-      horizon + 15 * s,
+      thirdPerson ? p.y : horizon + 15 * s,
       a.dragon > 0 ? s * 1.4 : s,
       a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : colors[a.i] || "#925388",
       a.i < 0,
       -1,
     );
-    let y = Math.max(74, horizon - 26 * s);
+    let y = Math.max(74, thirdPerson ? p.y - 41 * s : horizon - 26 * s);
     if (training) label("Target", p.x, y, 17);
     else {
       c.fillStyle = "#241c30";
@@ -1224,7 +1336,7 @@ function draw() {
     c.stroke();
     c.globalAlpha = 1;
   }
-  hands(survival);
+  if (!thirdPerson) hands(survival);
   if (survival) shopHint();
   if (hero.flash > 0) {
     c.fillStyle = "#ff292944";
@@ -1233,7 +1345,15 @@ function draw() {
   c.strokeStyle = "#fff";
   c.lineWidth = 2;
   c.beginPath();
-  c.arc(W / 2, horizon, 6, 0, 7);
+  c.arc(
+    W / 2,
+    thirdPerson
+      ? horizon + ((eyeHeight - 35) * focal) / (followDistance + 200)
+      : horizon,
+    6,
+    0,
+    7,
+  );
   c.stroke();
   c.save();
   c.translate(53, 109);
@@ -1259,7 +1379,7 @@ function draw() {
   c.rotate(yaw);
   shape("#72faff", 85, 0, -42, -46, -42, 46);
   c.restore();
-  if (time < 6) label("Swipe to turn", W / 2, 82, 17, "white");
+  if (time < 6 && H > 450) label("Swipe to turn", W / 2, 132, 17, "white");
   c.fillStyle = "#110f28";
   c.fillRect(0, 0, W, 56);
   label(
@@ -1354,6 +1474,7 @@ screenGame.onlostpointercapture =
     };
 onkeydown = (e) => {
   keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === "v" && !e.repeat) cameraButton.click();
   if (e.key.toLowerCase() === "r") reload();
   if (e.key === "Escape") pauseGame();
   if (e.key === " ") {
