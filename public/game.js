@@ -119,12 +119,12 @@ let zone = 0,
   weapons,
   capacity;
 // Survival reads only the selected artwork, never the fighter's combat stats.
-let survivalLook = { fighterId: -1, skin: 0 };
+let survivalLook = { fighterId: 0, skin: 0 };
 function survivalLooks() {
-  const choices = [{ fighterId: -1, skin: 0, label: "Survival original" }];
+  const choices = [];
   names.forEach((name, fighterId) => {
-    if (fighterId === custom && !creation) return;
-    if ([david, moses, custom].includes(fighterId)) {
+    if (fighterId === custom) return;
+    if ([david, moses].includes(fighterId)) {
       choices.push({ fighterId, skin: 0, label: name });
       return;
     }
@@ -160,12 +160,8 @@ function setupSurvivalLook() {
     if (fighterId === david) shepherd(0,0,1,1,colors[david],false,0,0,0,true);
     else if (fighterId === moses) drawMoses(0,0,1,false,0,true);
     else {
-      if (fighterId === custom) costume(creation,false);
       fighter(0,0,1,skins[skin][2] || colors[fighterId] || "#36bbff");
-      if (fighterId === custom) {
-        suitDetails(creation);
-        skinMark({Horns:2,Crown:3,Halo:4}[creation.gear]);
-      } else skinMark(skin);
+      skinMark(skin);
     }
     c.restore();
     c = previous;
