@@ -428,25 +428,30 @@ document.querySelectorAll("section canvas").forEach((el, i) => {
 });
 c = ctx;
 const maxLevel = 50;
-let equipped = 0, unlocked = [0], spent = 0;
+let outfits = names.map(() => 0), wins = names.map(() => 0), unlocked = [0], spent = 0;
 let levels = Array(8).fill(0),
   renown = Array(8).fill(0),
   rebirths = Array(8).fill(0);
 try {
   const saved = JSON.parse(localStorage.chaosProgress || "null");
-  if (saved) ({ levels, renown, rebirths, equipped = 0, unlocked = [0], spent = 0 } = saved);
+  if (saved) {
+    ({ levels, renown, rebirths, unlocked = [0], spent = 0 } = saved);
+    outfits = saved.outfits || names.map(() => saved.equipped || 0);
+    // Earlier saves earned exactly one Renown per victory.
+    wins = saved.wins || renown.slice();
+  }
   else levels = JSON.parse(localStorage.chaosXP || "null") || levels;
 } catch {}
 function saveProgress() {
   try {
-    localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths, equipped, unlocked, spent });
+    localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths, outfits, wins, unlocked, spent });
   } catch {}
 }
 function hitsPerLevel(i) {
   return 4 + 5 * rebirths[i];
 }
 function damageBonus(i) {
-  return (level(i) - 1) * 10 + renown[i] + rebirths[i] * 50;
+  return (level(i) - 1) * 10 + wins[i] + rebirths[i] * 50;
 }
 function trainingHint(i) {
   if (level(i) === maxLevel) return "Max level · Rebirth in Powers";
@@ -482,13 +487,42 @@ const skins = [
   ["Moon Halo", 10, "#afa0ff", "#34217a"],
   ["Ice King", 15, "#75deff", "#143886"],
 ];
+const sharedCount = skins.length;
+const exclusives = [
+  ["Ember Fox", "#ff6433", "#7e152c", "Blue Inferno", "#328cff", "#1c205f"],
+  ["Snow Lynx", "#ecffff", "#467ad4", "Aurora", "#46ffd9", "#6132a4"],
+  ["Volt Cat", "#ffe933", "#37305a", "Plasma", "#cb72ff", "#402177"],
+  ["Night Prowler", "#605591", "#19152d", "Blood Moon", "#ed285c", "#33132e"],
+  ["Bronze Guard", "#d98a54", "#553332", "Obsidian", "#595770", "#20192c"],
+  ["Toxic Fang", "#a4f438", "#2b5825", "Viper", "#00c99e", "#142659"],
+  ["Cloud Runner", "#aacaff", "#414d91", "Cyclone", "#16cdef", "#182d54"],
+  ["Lava Drake", "#cf3139", "#50182a", "Jade Dragon", "#32cb81", "#124d42"],
+];
+exclusives.forEach(([first, a, b, second, x, y], owner) => {
+  skins.push([first, 10, a, b, owner], [second, 20, x, y, owner]);
+});
+function available(id, i) {
+  return id < sharedCount || skins[id][4] === i;
+}
 function balance() {
   return renown.reduce((sum, n) => sum + n, 0) - spent;
 }
 function skinMark(id) {
   if (!id) return;
   const light = id === 5 ? "#eeffff" : "#fff2a5";
-  if (id === 1) {
+  if (id >= sharedCount) {
+    const accent = skins[id][3];
+    for (const d of [-1, 1]) {
+      if ((id - sharedCount) % 2 === 0) {
+        shape(accent, d*4,-21,d*19,-35,d*16,-12);
+        shape(light, d*9,-21,d*16,-29,d*14,-19);
+      } else {
+        shape(accent, d*3,-16,d*22,-32,d*18,-20,d*26,-22,d*13,-10);
+        shape(light, d*8,-16,d*18,-23,d*13,-15);
+      }
+    }
+    oval(0,-19,4,4,light);
+  } else if (id === 1) {
     for (let x of [-9, 0, 9]) shape(light, x-4,-17,x,-23,x+4,-17,x,-13);
   } else if (id === 2) {
     for (let d of [-1,1]) shape(light, d*9,-19,d*23,-36,d*18,-13);
@@ -521,52 +555,59 @@ const wardrobe = document.createElement("dialog");
 wardrobe.setAttribute("aria-label", "Hero skins");
 wardrobe.style.cssText = "background:#17152f;color:white;border:2px solid #8177af;border-radius:18px;width:min(96vw,560px);max-height:92dvh;padding:12px;touch-action:pan-y";
 document.body.append(wardrobe);
-function equipSkin(id) {
+function equipSkin(id, i) {
+  if (!available(id, i)) return;
   const price = skins[id][1];
   if (!unlocked.includes(id)) {
     if (balance() < price) return;
     spent += price;
     unlocked.push(id);
   }
-  equipped = id;
+  outfits[i] = id;
   saveProgress();
   updateWallet();
   if ($("powerShop")) $("powerShop").textContent = "★ " + balance() + " · Skins";
 }
-function showSkins(mine = false) {
+function showSkins(mine = false, i = power) {
   wardrobe.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span style="color:#ffdc35">★ ${balance()} Renown</span>
       <button id="exitSkins">Close</button>
     </div>
-    <small style="margin:8px">Win fights to earn Renown. Spending keeps your damage bonus.</small>
-    <button id="browseSkins">Shop</button> <button id="mySkins">My skins (${unlocked.length})</button>
+    <small style="margin:8px">Earn 5 Renown per win. Spending keeps your damage bonus.</small>
+    <select id="skinHero" aria-label="Hero" style="font:bold 16px system-ui;padding:9px;background:#323058;color:white;border-radius:10px;margin:4px">
+      ${names.map((name,j) => `<option value="${j}" ${i === j ? "selected" : ""}>${name}</option>`).join("")}
+    </select>
+    <button id="browseSkins">Shop</button> <button id="mySkins">My skins (${unlocked.filter(id => available(id,i)).length})</button>
     <div id="skinGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0 6px"></div>`;
+  $("skinHero").onchange = e => showSkins(mine, Number(e.target.value));
   $("exitSkins").onclick = () => wardrobe.close();
-  $("browseSkins").onclick = () => showSkins(false);
-  $("mySkins").onclick = () => showSkins(true);
+  $("browseSkins").onclick = () => showSkins(false, i);
+  $("mySkins").onclick = () => showSkins(true, i);
   $(mine ? "mySkins" : "browseSkins").style.color = "#ffdc35";
   skins.forEach(([name, price, tint], id) => {
+    if (!available(id, i)) return;
     const ownedSkin = unlocked.includes(id);
     if (mine && !ownedSkin) return;
     const card = document.createElement("button");
-    const active = id === equipped;
+    const active = id === outfits[i];
     card.style.cssText = "font-size:18px;padding:6px;border-color:" + (active ? "#ffdc35" : "#7565a5");
+    if (id >= sharedCount) card.style.order = "-1";
     card.disabled = active || (!ownedSkin && balance() < price);
     const action = active ? "Equipped" : ownedSkin ? "Equip" :
       card.disabled ? price + " Renown" : "Buy & equip · " + price;
-    card.innerHTML = `<canvas width="240" height="170" style="display:block;width:100%;max-width:150px;margin:auto"></canvas>${name}<small style="font-size:13px;color:${active ? "#ffdc35" : "white"}">${action}</small>`;
+    card.innerHTML = `<canvas width="240" height="170" style="display:block;width:100%;max-width:150px;margin:auto"></canvas>${name}<small>${id >= sharedCount ? names[i] + " only" : "All heroes"}</small><small style="font-size:13px;color:${active ? "#ffdc35" : "white"}">${action}</small>`;
     $("skinGrid").append(card);
     const previous = c;
     c = card.firstChild.getContext("2d");
     c.translate(137,111);
     c.scale(2.6,2.6);
-    fighter(0,0,1,tint || colors[power]);
+    fighter(0,0,1,tint || colors[i]);
     skinMark(id);
     c = previous;
     card.onclick = () => {
-      equipSkin(id);
-      showSkins(mine);
+      equipSkin(id, i);
+      showSkins(mine, i);
     };
   });
   wardrobe.querySelectorAll("*").forEach(el => el.style.touchAction = "pan-y");
@@ -1653,10 +1694,11 @@ function tick(dt, elapsed = dt) {
     );
   else if (mode === "survive" && !enemies.length) openStore();
   else if (mode === "fight" && !enemies.length) {
-    renown[power]++;
+    renown[power] += 5;
+    wins[power]++;
     updateWallet();
     saveProgress();
-    finish("Victory!<br><small>+1 Renown · +1% damage · " + balance() + " available</small>");
+    finish("Victory!<br><small>+5 Renown · +1% damage · " + balance() + " available</small>");
   }
 }
 function label(str, x, y, size = 20, col = "white", maxWidth = W) {
@@ -2027,7 +2069,7 @@ function hands(survival) {
     c.translate(0, tilt * 60);
     c.rotate(-tilt * 0.65);
   }
-  const dark = skins[equipped][3] || "#181827",
+  const dark = skins[outfits[power]][3] || "#181827",
     metal = "#646577",
     col =
       survival && zone && weapon
@@ -2035,10 +2077,10 @@ function hands(survival) {
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
           : colors[power];
-  if (pose) shape(skins[equipped][2] || "#333950", 10, -32, 57, -76, 190, 300, 72, 300);
-  else shape(skins[equipped][2] || "#333950", 10, -32, 57, -76, 143, 88, 48, 87);
+  if (pose) shape(skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 190, 300, 72, 300);
+  else shape(skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 143, 88, 48, 87);
   shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
-  shape(skins[equipped][2] || col, 7, -28, 49, -50, 58, -38, 15, -15);
+  shape(skins[outfits[power]][2] || col, 7, -28, 49, -50, 58, -38, 15, -15);
   if (!survival) {
     for (let j = 0; j < 4; j++)
       oval(3 + j * 12, -84 - Math.sin(j) * 11, 8, 15, metal);
@@ -2151,8 +2193,8 @@ function drawChampion(survival) {
   const s = Math.min(p.k, W / 110, H / 238);
   const moving = stick?.dx || stick?.dy || keys.w || keys.a || keys.s || keys.d;
   const stride = moving ? Math.sin(time * 13) * 3 : 0;
-  const tint = hero.freeze > 0 ? "cyan" : skins[equipped][2] || (survival ? "#36bbff" : colors[power]);
-  const dark = skins[equipped][3] || "#232039";
+  const tint = hero.freeze > 0 ? "cyan" : skins[outfits[power]][2] || (survival ? "#36bbff" : colors[power]);
+  const dark = skins[outfits[power]][3] || "#232039";
   c.save();
   c.translate(p.x, p.y);
   c.scale(s, s);
@@ -2205,7 +2247,7 @@ function drawChampion(survival) {
     13,
     -15,
   );
-  skinMark(equipped);
+  skinMark(outfits[power]);
   shape(dark, -16, -10, 16, -10, 15, -4, -15, -4);
   shape(tint, -3, -6, -28, -1 + stride, -24, 4, -34, 10 + stride, -8, 6);
   oval(-4, -6, 5, 4, dark);
