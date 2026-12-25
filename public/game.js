@@ -1616,7 +1616,14 @@ function danceTransform(pose){
     c.scale((facing < 0 ? -1 : 1) * (0.38 + 0.62 * Math.abs(facing)),1);
   }
 }
+let victoryDance = false;
+function finishVictoryDance() {
+  victoryDance = false;
+  danceStart = null;
+  victory();
+}
 danceButton.onclick=()=>{
+  if (running && victoryDance) return finishVictoryDance();
   if(!running||!extra.dance||prayer||tunnel||finale)return;
   danceStart=danceStart===null?time:null;
 };
@@ -2222,6 +2229,7 @@ function divineHand() {
   c.restore();
 }
 function combo() {
+  if (victoryDance) return;
   danceStart=null;
   if (
     !running ||
@@ -2282,6 +2290,7 @@ cameraButton.onclick = () => {
   } catch {}
 };
 function play(m, tournament=false) {
+  victoryDance = false;
   if(!tournament)cup=null;
   finale=miracle=tunnel=null;
   perks={};
@@ -2746,6 +2755,7 @@ function pauseGame() {
     last = performance.now();
     running = true;
     updateBreak(breakLeft);
+    if (victoryDance) danceButton.hidden = false;
     look = stick = held = null;
     keys = {};
   };
@@ -2906,6 +2916,7 @@ function special(a, b) {
   hit(b, [30, 18, 27, 24, 32, 15, 21, 28][i] * k, a);
 }
 function attack() {
+  if (victoryDance) return;
   danceStart=null;
   if(tunnel||finale)return;
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
@@ -3033,9 +3044,22 @@ function acidMarker(target) {
   face("#baff2166", points);
 }
 function tick(dt, elapsed = dt) {
+  if (victoryDance) {
+    time += dt;
+    if (time - danceStart >= 25) finishVictoryDance();
+    return;
+  }
   if(finale){
     time+=dt;finale.t+=elapsed;
-    if(finale.t>=0.85){finale=null;victory()}
+    if (finale.t >= 0.85) {
+      finale = null;
+      if (extra.dance) {
+        victoryDance = true;
+        danceStart = time;
+        danceButton.textContent = "Skip Dance";
+        danceButton.hidden = false;
+      } else victory();
+    }
     return;
   }
   if(travel(dt)){danceStart=null;danceButton.hidden=true;return;}
