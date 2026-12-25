@@ -1627,10 +1627,9 @@ function finishVictoryDance() {
   danceStart = null;
   victory();
 }
-function spinRenownWheel() {
+function openRenownWheel() {
   const multipliers = [1, 2, 1, 3, 2, 5];
-  const index = Math.floor(Math.random() * multipliers.length);
-  const multiplier = multipliers[index];
+  let spun = false;
   const dialog = document.createElement("dialog");
   dialog.setAttribute("aria-label", "Renown multiplier wheel");
   dialog.style.cssText = "background:#17152f;color:white;border:2px solid #ffdc35;border-radius:18px;text-align:center;max-height:90dvh";
@@ -1642,34 +1641,48 @@ function spinRenownWheel() {
         return `<span style="position:absolute;top:${50-34*Math.cos(angle)}%;left:${50+34*Math.sin(angle)}%;transform:translate(-50%,-50%)">${value}×</span>`;
       }).join("")}
     </div>
-    <output aria-live="polite">Spinning…</output>
-    <button style="display:block;margin:12px auto 0" disabled>Results</button>`;
-  victory(multiplier);
+    <output aria-live="polite">25 Renown jackpot · 2.0% chance</output>
+    <button style="display:block;margin:12px auto 0">Spin</button>`;
+  running = false;
+  danceButton.hidden = true;
   document.body.append(dialog);
-  dialog.addEventListener("close", () => dialog.remove(), {once:true});
+  dialog.addEventListener("close", () => {
+    if (!spun) victory();
+    dialog.remove();
+  }, {once:true});
   dialog.showModal();
   const wheel = dialog.querySelector("div[style*='conic-gradient']");
   const button = dialog.querySelector("button");
-  button.onclick = () => dialog.close();
-  const turn = `rotate(${1440 - index * 60}deg)`;
-  const reveal = () => {
-    dialog.querySelector("output").textContent = `${multiplier}× · +${5 * multiplier} Renown`;
-    button.disabled = false;
-    if (dialog.open) button.focus();
+  button.onclick = () => {
+    if (spun) return;
+    spun = true;
+    button.disabled = true;
+    dialog.querySelector("output").textContent = "Spinning…";
+    const index = Math.random() < 0.02 ? 5 : Math.floor(Math.random() * 5);
+    const multiplier = multipliers[index];
+    victory(multiplier);
+    const turn = `rotate(${1440 - index * 60}deg)`;
+    const reveal = () => {
+      dialog.querySelector("output").textContent = `${multiplier}× · +${5 * multiplier} Renown`;
+      button.textContent = "Results";
+      button.onclick = () => dialog.close();
+      button.disabled = false;
+      if (dialog.open) button.focus();
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !wheel.animate) {
+      wheel.style.transform = turn;
+      reveal();
+    } else {
+      wheel.animate([{transform:"rotate(0deg)"},{transform:turn}],
+        {duration:1800,easing:"cubic-bezier(.15,.65,.2,1)",fill:"forwards"}).onfinish = reveal;
+    }
   };
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !wheel.animate) {
-    wheel.style.transform = turn;
-    reveal();
-  } else {
-    wheel.animate([{transform:"rotate(0deg)"},{transform:turn}],
-      {duration:1800,easing:"cubic-bezier(.15,.65,.2,1)",fill:"forwards"}).onfinish = reveal;
-  }
 }
 danceButton.onclick=()=>{
   if (running && victoryDance) {
     victoryDance = false;
     danceStart = null;
-    spinRenownWheel();
+    openRenownWheel();
     return;
   }
   if(!running||!extra.dance||prayer||tunnel||finale)return;
