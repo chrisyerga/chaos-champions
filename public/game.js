@@ -1568,12 +1568,12 @@ function drawPet() {
   const s = Math.min(point.k,W/110,H/238);
   const dance = dancePose();
   const spin = dance && extra.dance===3 ? dance.beat : 0;
-  const jump = dance && !spin ? dance.hop*24 : 0;
+  const jump = dance && extra.dance !== 3 ? dance.hop*24 : 0;
   const step = petWalking ? Math.sin(petStride) : 0;
   // Leave space beside the champion when the path runs straight into the camera.
   const gap = 34*s;
   const side = point.x-owner.x;
-  const x = point.x - gap * Math.exp(-Math.pow(side / gap, 2));
+  const x = point.x - gap * Math.exp(-Math.pow(side / gap, 2)) + Math.sin(spin)*18*s;
   const feet = Math.min(point.y,H-(W>H?66:88));
   oval(x,feet,12*s,3*s,"#100d2466");
   c.save();
@@ -1598,31 +1598,34 @@ function drawPet() {
 }
 const danceButton = document.createElement("button");
 danceButton.hidden = true;
-danceButton.style.cssText = "position:fixed;left:max(10px,env(safe-area-inset-left));top:158px;min-height:42px;width:86px;font-size:16px;background:#442769;color:#ffdf60;touch-action:manipulation";
+danceButton.style.cssText = "position:fixed;left:max(10px,env(safe-area-inset-left));top:158px;min-height:42px;width:108px;font-size:16px;background:#442769;z-index:2;color:#ffdf60;touch-action:manipulation";
 document.body.append(danceButton);
 function dancePose(){
   if(danceStart===null) return null;
   const t=time-danceStart, beat=t*Math.PI*2;
   const swing=Math.sin(beat), hop=Math.abs(Math.sin(beat));
-  const side=extra.dance===1?14:extra.dance===2?6:3;
+  const side=extra.dance===1?14:extra.dance===2?6:19;
   return {beat,hop,dx:side*swing,lift:hop*(extra.dance===3?12:5),
     roll:swing*(extra.dance === 2 ? 0.36 : 0.14),step:Math.sin(beat*2)*6};
 }
 function danceTransform(pose){
   c.translate(pose.dx,-pose.lift);
   c.rotate(pose.roll);
-  if(extra.dance===3) c.scale(Math.cos(pose.beat),1);
+  if (extra.dance === 3) {
+    const facing = Math.cos(pose.beat);
+    c.scale((facing < 0 ? -1 : 1) * (0.38 + 0.62 * Math.abs(facing)),1);
+  }
 }
 danceButton.onclick=()=>{
   if(!running||!extra.dance||prayer||tunnel||finale)return;
   danceStart=danceStart===null?time:null;
 };
 function updateDance(){
-  if (danceStart!==null && (time-danceStart>=10 || stick?.dx || stick?.dy ||
+  if (danceStart!==null && (time-danceStart>=25 || stick?.dx || stick?.dy ||
       keys.w || keys.a || keys.s || keys.d || hero.freeze>0 || prayer || tunnel || finale))
     danceStart=null;
   danceButton.hidden=!running||!extra.dance||!!(prayer||tunnel||finale);
-  const text=danceStart===null?"♫ Dance":"Stop";
+  const text=danceStart===null?"♫ Dance":"Skip Dance";
   if(danceButton.textContent!==text)danceButton.textContent=text;
 }
 function decorations(){
