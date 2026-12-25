@@ -1278,6 +1278,7 @@ function special(a, b) {
 }
 function attack() {
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
+  let target = enemies[0];
   if (mode === "survive" && weapon !== 4) {
     if (!rounds[weapon] && !reserve[weapon]) {
       hero.cd = 0.55;
@@ -1291,19 +1292,23 @@ function attack() {
       return;
     }
     if (loading || rounds[weapon] === 0) return;
+    let nearest = Infinity;
+    for (const zombie of enemies) {
+      if (zombie.hp <= 0) continue;
+      const distance = dist(hero, zombie);
+      if (distance < nearest) {
+        target = zombie;
+        nearest = distance;
+      }
+    }
+    if (nearest === Infinity) return;
     rounds[weapon]--;
   }
   recoil = 0.16;
-  let visible = enemies.filter((a) => Math.abs(bearing(a)) < 0.42);
-  let b = visible.sort((p, q) => dist(hero, p) - dist(hero, q))[0];
-  if (mode !== "survive") {
-    b = enemies[0];
-    yaw = angle(hero, b);
-  }
-  let t = b ? angle(hero, b) : yaw;
-  if (!b) b = { x: hero.x + Math.cos(t) };
-  hero.dir = b.x > hero.x ? 1 : -1;
-  if (mode !== "survive") return special(hero, b);
+  const t = angle(hero, target);
+  if (mode !== "survive" || weapon !== 4) yaw = t;
+  hero.dir = target.x > hero.x ? 1 : -1;
+  if (mode !== "survive") return special(hero, target);
   const kit = zones[zone];
   hero.cd = kit.rate[weapon];
   if (weapon === 4) {
