@@ -15,6 +15,7 @@ const names = [
   "Storm",
   "Draco",
   "David",
+  "Moses",
 ];
 const moves = [
   "Fireball",
@@ -26,6 +27,7 @@ const moves = [
   "Tornado",
   "Dragon form",
   "Slingshot + Prayer",
+  "Staff + Sea",
 ];
 const colors = [
   "#ff5032",
@@ -37,7 +39,9 @@ const colors = [
   "#63acff",
   "#fc5188",
   "#f5dc9e",
+  "#66ebff",
 ];
+const moses = names.indexOf("Moses");
 const david = names.indexOf("David");
 const zones = [
   {
@@ -433,6 +437,7 @@ document.querySelectorAll("section canvas").forEach((el, i) => {
 c = ctx;
 const maxLevel = 50;
 let outfits = names.map(() => 0), ownedSkins = [0], skinCost = 0;
+let equippedStaff = 0, ownedStaffs = [0], staffCost = 0;
 let equippedSling = 0, wins = names.map(() => 0), ownedSlings = [0], spent = 0;
 let levels = names.map(() => 0),
   renown = names.map(() => 0),
@@ -443,7 +448,8 @@ try {
     ({ levels, renown, rebirths } = saved);
     // Honor recorded legacy outfits without reclaiming refunded Renown.
     outfits = saved.outfits || names.map(() => saved.equipped || 0);
-    outfits[david] = 0;
+    outfits[david] = outfits[moses] = 0;
+    if (saved.staffs) ({ equippedStaff, ownedStaffs, staffCost } = saved.staffs);
     ownedSkins = saved.ownedSkins || saved.unlocked || [0];
     skinCost = saved.skinCost || 0;
     if (saved.slings) ({ equippedSling, unlocked: ownedSlings, spent } = saved.slings);
@@ -458,7 +464,7 @@ for (const values of [levels, renown, rebirths, wins]) {
 }
 function saveProgress() {
   try {
-    localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths, wins, outfits, ownedSkins, skinCost, slings: { equippedSling, unlocked: ownedSlings, spent } });
+    localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths, wins, outfits, ownedSkins, skinCost, staffs: { equippedStaff, ownedStaffs, staffCost }, slings: { equippedSling, unlocked: ownedSlings, spent } });
   } catch {}
 }
 function hitsPerLevel(i) {
@@ -493,6 +499,116 @@ const picker = document.createElement("main");
 document.body.append(picker);
 picker.hidden = true;
 // Lifetime Renown powers attacks. Only the wallet deducts purchases.
+const staffs = [
+  ["Shepherd’s Crook", 0, "#92502c", "#f3cb87"],
+  ["River Reed", 5, "#387552", "#bafa75"],
+  ["Blue Nile", 10, "#134576", "#4aeaff"],
+  ["Desert Sun", 10, "#ad5623", "#ffdc45"],
+  ["Burning Bush", 15, "#a3391b", "#ff8e27"],
+  ["Jade Serpent", 15, "#145647", "#44ffba"],
+  ["Sinai Crystal", 20, "#384698", "#baafff"],
+  ["Pillar of Cloud", 20, "#638aba", "#fffafa"],
+  ["Pillar of Fire", 25, "#652343", "#ff4931"],
+  ["Golden Ark", 25, "#ae6222", "#ffec76"],
+  ["Midnight Star", 30, "#433692", "#f5ccff"],
+  ["Red Sea", 35, "#9a253f", "#69eaff"],
+  ["Covenant", 40, "#6935a8", "#ffe482"],
+];
+function drawStaff(x,y,s,id) {
+  const [, ,wood,trim] = staffs[id];
+  c.save();
+  c.translate(x,y);
+  c.scale(s,s);
+  c.lineCap = "round";
+  c.strokeStyle = wood;
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(0,16);
+  c.lineTo(0,-21);
+  if (!id) c.arc(4,-21,4,Math.PI,2*Math.PI);
+  c.stroke();
+  c.fillStyle = trim;
+  for (let j=0;j<3;j++) c.fillRect(-2,-14+j*2,4,1);
+  if (id) {
+    c.shadowColor = trim;
+    c.shadowBlur = 7;
+    for (const d of [-1,1]) {
+      if (id===1 || id===4 || id===8)
+        shape(trim,0,-15,7*d,-22,4*d,-21,5*d,-28,0,-23);
+      if (id===2 || id===6 || id===11)
+        shape(trim,0,-15,6*d,-23,0,-31);
+      if (id===3 || id===7 || id===10)
+        for(let j=0;j<5;j++) oval(d*6*Math.sin(j*1.57/2),-23+6*Math.cos(j*1.57/2),id===7?3:1.4,id===7?3:1.4,trim);
+      if (id===5 || id===9 || id===12)
+        shape(trim,0,-16,9*d,-24,5*d,-23,8*d,-29,0,-23);
+    }
+    oval(0,-22,4,4,trim);
+    oval(0,-22,2,2,wood);
+    if (id>=8) shape(trim,-3,-2,0,-6,3,-2,0,3);
+  }
+  c.restore();
+}
+function drawMoses(x,y,s,back,lift) {
+  c.save();
+  c.translate(x,y);
+  c.scale(s,s);
+  const gold="#ffd475", robe="#215e96", skin="#bc7954";
+  oval(0,17,14,4,"#59311f");
+  shape(robe,-11,-5,11,-5,16,16,-16,16);
+  shape(gold,-15,12,15,12,16,15,-16,15);
+  shape("#ae3425",-12,-4,-6,-6,12,10,8,13);
+  for(const d of [-1,1]) {
+    const hx=d*(17+6*lift), hy=5-31*lift;
+    shape(robe,d*8,-5,hx-4,hy,hx+4,hy+3,d*10,9);
+    if(d===(back?1:-1)) drawStaff(hx,hy,1,back?equippedStaff:0);
+    oval(hx,hy,4,4,skin);
+  }
+  oval(0,-11,15,16,"#e1daca");
+  if (!back) {
+    oval(0,-11,12,12,skin);
+    for(const d of [-1,1]) {
+      oval(d*5,-12,2,2,"#302236");
+      oval(d*6,-16,5,2,"#fff8ed");
+    }
+    shape("#fff8ed",-12,-7,0,-4,12,-7,9,5,0,13,-9,5);
+    oval(0,-4,4,1,"#693428");
+  }
+  shape("#f4e8c7",-16,-18,-10,-29,7,-31,16,-19);
+  shape(gold,-16,-21,15,-23,16,-19,-16,-17);
+  c.restore();
+}
+function seaStrike() {
+  const t=time-prayer.start;
+  const p=project(prayer.target,25);
+  if (!p || t<0.35) return;
+  const progress=Math.min(1,(t-0.35)/0.95);
+  const h=Math.min(145,H*0.28)*Math.sin(progress*1.6);
+  c.save();
+  c.globalAlpha=Math.min(1,(1.7-t)*2.5);
+  for(const d of [-1,1]) {
+    c.save();
+    c.translate(p.x+d*(1-progress**2)*W*0.56,p.y+32);
+    c.scale(d,1);
+    for(let j=0;j<3;j++) {
+      const a=h*(1-j*0.25);
+      c.beginPath();
+      c.moveTo(W,0);
+      c.lineTo(W,-a*0.35);
+      c.bezierCurveTo(95,-a*0.25,50,-a*1.6,-24,-a*0.82);
+      c.bezierCurveTo(15,-a,36,-a*0.24,-32,0);
+      c.closePath();
+      c.fillStyle=["#1264bd","#139ed4","#48dbef"][j];
+      c.fill();
+      c.lineWidth=3;
+      c.strokeStyle="#dcffff";
+      c.stroke();
+    }
+    for(let j=0;j<14;j++)
+      oval(j*5-30,-h*(0.88+0.32*Math.sin(j*9+t*5)),3,5,"#ecffff");
+    c.restore();
+  }
+  c.restore();
+}
 const slings = [
   ["Olive Wood", 0, "#99552f", "#ffe3a0"],
   ["Vine Keeper", 5, "#317552", "#caff74"],
@@ -641,6 +757,7 @@ exclusives.forEach(([first, a, b, second, x, y], owner) => {
   skins.push([first, 10, a, b, owner], [second, 20, x, y, owner]);
 });
 function available(id, i) {
+  if (i === moses) return !!staffs[id];
   return i === david ? !!slings[id] : !!skins[id] && (id < sharedCount || skins[id][4] === i);
 }
 function skinMark(id) {
@@ -674,7 +791,7 @@ function skinMark(id) {
   }
 }
 function balance() {
-  return renown.reduce((sum, n) => sum + n, 0) - spent - skinCost;
+  return renown.reduce((sum, n) => sum + n, 0) - spent - skinCost - staffCost;
 }
 const shopButton = document.createElement("button");
 const titleGroup = document.createElement("div");
@@ -691,29 +808,31 @@ function updateWallet() {
 }
 updateWallet();
 const wardrobe = document.createElement("dialog");
-wardrobe.setAttribute("aria-label", "Hero skins and slingshots");
+wardrobe.setAttribute("aria-label", "Hero skins, staffs and slingshots");
 wardrobe.style.cssText = "background:#17152f;color:white;border:2px solid #8177af;border-radius:18px;width:min(96vw,560px);max-height:92dvh;padding:12px;touch-action:pan-y";
 document.body.append(wardrobe);
 function equipSkin(id, i) {
   if (!available(id, i)) return;
-  const sling = i === david;
-  const unlocked = sling ? ownedSlings : ownedSkins;
-  const price = (sling ? slings : skins)[id][1];
+  const staff = i === moses, sling = i === david;
+  const unlocked = staff ? ownedStaffs : sling ? ownedSlings : ownedSkins;
+  const price = (staff ? staffs : sling ? slings : skins)[id][1];
   if (!unlocked.includes(id)) {
     if (balance() < price) return;
-    if (sling) spent += price;
+    if (staff) staffCost += price;
+    else if (sling) spent += price;
     else skinCost += price;
     unlocked.push(id);
   }
-  if (sling) equippedSling = id;
+  if (staff) equippedStaff = id;
+  else if (sling) equippedSling = id;
   else outfits[i] = id;
   saveProgress();
   updateWallet();
   if ($("powerShop")) $("powerShop").textContent = "★ " + balance() + " · Shop";
 }
 function showSkins(mine = false, i = power) {
-  const sling = i === david;
-  const unlocked = sling ? ownedSlings : ownedSkins;
+  const staff = i === moses, sling = i === david;
+  const unlocked = staff ? ownedStaffs : sling ? ownedSlings : ownedSkins;
   wardrobe.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span style="color:#ffdc35">★ ${balance()} Renown</span>
@@ -723,29 +842,30 @@ function showSkins(mine = false, i = power) {
     <select id="skinHero" aria-label="Hero" style="font:bold 16px system-ui;padding:9px;background:#323058;color:white;border-radius:10px;margin:4px">
       ${names.map((name,j) => `<option value="${j}" ${i === j ? "selected" : ""}>${name}</option>`).join("")}
     </select>
-    <button id="browseSkins">Shop</button> <button id="mySkins">My ${sling ? "slingshots" : "skins"} (${unlocked.filter(id => available(id,i)).length})</button>
+    <button id="browseSkins">Shop</button> <button id="mySkins">My ${staff ? "staffs" : sling ? "slingshots" : "skins"} (${unlocked.filter(id => available(id,i)).length})</button>
     <div id="skinGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0 6px"></div>`;
   $("skinHero").onchange = e => showSkins(mine, Number(e.target.value));
   $("exitSkins").onclick = () => wardrobe.close();
   $("browseSkins").onclick = () => showSkins(false, i);
   $("mySkins").onclick = () => showSkins(true, i);
   $(mine ? "mySkins" : "browseSkins").style.color = "#ffdc35";
-  (sling ? slings : skins).forEach(([name, price, tint], id) => {
+  (staff ? staffs : sling ? slings : skins).forEach(([name, price, tint], id) => {
     if (!available(id, i)) return;
     const ownedSkin = unlocked.includes(id);
     if (mine && !ownedSkin) return;
     const card = document.createElement("button");
-    const active = id === (sling ? equippedSling : outfits[i]);
+    const active = id === (staff ? equippedStaff : sling ? equippedSling : outfits[i]);
     card.style.cssText = "font-size:18px;padding:6px;border-color:" + (active ? "#ffdc35" : "#7565a5");
-    if (id >= sharedCount) card.style.order = "-1";
+    if (!staff && id >= sharedCount) card.style.order = "-1";
     card.disabled = active || (!ownedSkin && balance() < price);
     const action = active ? "Equipped" : ownedSkin ? "Equip" :
       card.disabled ? price + " Renown" : "Buy & equip · " + price;
-    card.innerHTML = `<canvas width="240" height="170" style="display:block;width:100%;max-width:150px;margin:auto"></canvas>${name}<small>${sling ? "David’s slingshot" : id >= sharedCount ? names[i] + " only" : "Shared outfit"}</small><small style="font-size:13px;color:${active ? "#ffdc35" : "white"}">${action}</small>`;
+    card.innerHTML = `<canvas width="240" height="170" style="display:block;width:100%;max-width:150px;margin:auto"></canvas>${name}<small>${staff ? "Moses’ staff" : sling ? "David’s slingshot" : id >= sharedCount ? names[i] + " only" : "Shared outfit"}</small><small style="font-size:13px;color:${active ? "#ffdc35" : "white"}">${action}</small>`;
     $("skinGrid").append(card);
     const previous = c;
     c = card.firstChild.getContext("2d");
-    if (sling) slingshot(120, 111, 6.5, 0, id);
+    if (staff) drawStaff(120,107,3.1,id);
+    else if (sling) slingshot(120, 111, 6.5, 0, id);
     else {
       c.translate(137,111);
       c.scale(2.6,2.6);
@@ -852,7 +972,7 @@ function unit(x, y, hp, i) {
 let comboButton, comboLeft, comboHits, nextHit;
 function refreshCombo() {
   const seconds = Math.ceil(comboLeft);
-  const caption = power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
+  const caption = power === moses ? (seconds ? "Sea " + seconds + "s" : "Sea Strike") : power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
   if (comboButton.textContent !== caption) comboButton.textContent = caption;
   comboButton.disabled = seconds > 0;
   comboButton.style.color = seconds ? "#ccc4df" : "#ffdf38";
@@ -1123,7 +1243,7 @@ function updatePrayer() {
   yaw = angle(hero, enemies[0]);
   if (!prayer.struck && time - start >= 1.3) {
     prayer.struck = true;
-    hit(target, target.max / 2, caster);
+    hit(target, target.max * (caster.i === moses ? 0.35 : 0.5), caster);
     ring(target, 110, "#ffdf73");
   }
 }
@@ -1172,7 +1292,8 @@ function combo() {
     !enemies.length
   )
     return;
-  if (power === david) {
+  if (power === david || power === moses) {
+    if (prayer) return;
     pray(hero, enemies[0]);
     comboLeft = 30;
     refreshCombo();
@@ -1623,6 +1744,10 @@ function special(a, b) {
     col = colors[i],
     t = angle(a, b);
   if (a !== hero) a.cd = 2.1;
+  if (i === moses) {
+    shots.push({x:a.x,y:a.y,t,src:a,s:530,r:9,d:26*k,col});
+    return;
+  }
   if (i === david) {
     if (a === hero) recoil = 0.16;
     shots.push({
@@ -1882,7 +2007,7 @@ function tick(dt, elapsed = dt) {
           (fight ? 110 : Math.min(155, 39 + wave * 6)),
       );
     if (e.cd <= 0 && d < (fight ? 300 : 42)) {
-      if (fight && e.i === david && time >= (e.prayReady ?? 2)) pray(e, hero);
+      if (fight && !prayer && (e.i === david || e.i === moses) && time >= (e.prayReady ?? 2)) pray(e, hero);
       else if (fight) special(e, hero);
       else {
         hit(hero, 8, e);
@@ -2314,6 +2439,13 @@ function hands(survival) {
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
           : colors[power];
+  if (!survival && power === moses) {
+    shape("#215e96",15,-42,59,-65,150,100,63,100);
+    drawStaff(42,-62,6,equippedStaff);
+    oval(42,-56,20,16,"#bc7954");
+    c.restore();
+    return;
+  }
   if (!survival && power === david) {
     shape(skins[outfits[power]][2] || col, 0,-57,50,-72,138,100,40,100);
     shape("#793c1f",0,-57,50,-72,61,-48,12,-32);
@@ -2451,6 +2583,11 @@ function drawChampion(survival) {
     c.rotate(pose.roll * 0.5);
     if (power === 3) c.globalAlpha = 1 - 0.68 * pose.pulse;
   }
+  if (!survival && power === moses) {
+    drawMoses(0,0,1,true,bow(hero));
+    c.restore();
+    return;
+  }
   if (!survival && power === david) {
     shepherd(0,0,1,1,tint,true,recoil/0.16,stride,bow(hero));
     c.restore();
@@ -2551,7 +2688,9 @@ function drawScene() {
       );
       c.restore();
     }
-    if (!survival && a.i === david) {
+    if (!survival && a.i === moses) {
+      drawMoses(p.x,thirdPerson ? p.y : horizon+15*s,s,false,bow(a));
+    } else if (!survival && a.i === david) {
       shepherd(p.x, thirdPerson ? p.y : horizon + 15*s, s, -1,
         a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : colors[david], false,
         Math.max(0, (a.cd - 1.94) / 0.16), 0, bow(a));
@@ -2622,7 +2761,8 @@ function drawScene() {
     c.globalAlpha = 1;
   }
   comboArt();
-  if (prayer) divineHand();
+  if (prayer?.caster.i === moses) seaStrike();
+  else if (prayer) divineHand();
   if (!thirdPerson) hands(survival);
   if (survival) shopHint();
   if (hero.flash > 0) {
