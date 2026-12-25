@@ -118,10 +118,70 @@ const zones = [
 let zone = 0,
   weapons,
   capacity;
+// Survival reads only the selected artwork, never the fighter's combat stats.
+let survivalLook = { fighterId: -1, skin: 0 };
+function survivalLooks() {
+  const choices = [{ fighterId: -1, skin: 0, label: "Survival original" }];
+  names.forEach((name, fighterId) => {
+    if (fighterId === custom && !creation) return;
+    if ([david, moses, custom].includes(fighterId)) {
+      choices.push({ fighterId, skin: 0, label: name });
+      return;
+    }
+    for (const skin of ownedSkins) {
+      if (available(skin, fighterId))
+        choices.push({ fighterId, skin, label: name + " · " + skins[skin][0] });
+    }
+  });
+  return choices;
+}
+function setupSurvivalLook() {
+  const choices = survivalLooks();
+  const select = $("survivalLook");
+  let saved;
+  try { saved = JSON.parse(localStorage.chaosSurvivalLook); } catch {}
+  choices.forEach(({label}, i) => {
+    const option = document.createElement("option");
+    option.value = i;
+    option.textContent = label;
+    select.append(option);
+  });
+  select.selectedIndex = Math.max(0, choices.findIndex(item =>
+    item.fighterId === saved?.fighterId && item.skin === saved?.skin));
+  function preview() {
+    survivalLook = choices[select.selectedIndex];
+    const {fighterId, skin} = survivalLook;
+    const previous = c;
+    c = $("lookPreview").getContext("2d");
+    c.clearRect(0,0,180,140);
+    c.save();
+    c.translate(100,89);
+    c.scale(2.1,2.1);
+    if (fighterId === david) shepherd(0,0,1,1,colors[david],false,0,0,0,true);
+    else if (fighterId === moses) drawMoses(0,0,1,false,0,true);
+    else {
+      if (fighterId === custom) costume(creation,false);
+      fighter(0,0,1,skins[skin][2] || colors[fighterId] || "#36bbff");
+      if (fighterId === custom) {
+        suitDetails(creation);
+        skinMark({Horns:2,Crown:3,Halo:4}[creation.gear]);
+      } else skinMark(skin);
+    }
+    c.restore();
+    c = previous;
+  }
+  select.onchange = () => {
+    preview();
+    const {fighterId, skin} = survivalLook;
+    try { localStorage.chaosSurvivalLook = JSON.stringify({fighterId,skin}); } catch {}
+  };
+  preview();
+}
 function pickMap() {
   picker.hidden = false;
   picker.innerHTML =
-    '<div style="width:min(94vw,660px)"><div style="font-size:clamp(25px,5vh,42px)">Choose a Survival map</div><div id="maps"></div><button onclick="location.reload()">Back</button> &nbsp; Boss every 10 waves</div>';
+    '<div style="width:min(94vw,660px)"><div style="font-size:clamp(25px,5vh,42px)">Choose a Survival map</div><div style="display:flex;align-items:center;justify-content:center"><canvas id="lookPreview" width="180" height="140" style="width:min(22vw,96px)"></canvas><label style="width:min(65vw,310px)">Survival skin<select id="survivalLook" style="display:block;width:100%;background:#25194b;color:white;border:2px solid #ffda47;border-radius:9px;font:bold 16px system-ui;padding:7px"></select><small>Appearance only · No superpowers</small></label></div><div id="maps"></div><button onclick="location.reload()">Back</button> &nbsp; Boss every 10 waves</div>';
+  setupSurvivalLook();
   $("maps").style.cssText =
     "display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2vh auto";
   zones.forEach((m, i) => {
@@ -147,6 +207,8 @@ function pickMap() {
     };
     $("maps").append(btn);
   });
+  picker.style.cssText = "overflow-y:auto;justify-content:safe center;touch-action:pan-y;padding:8px 0";
+  picker.querySelectorAll("*").forEach(el => el.style.touchAction = "pan-y");
 }
 function shortName(i) {
   return !zone && i === 3 ? "Rocket" : weapons[i];
@@ -554,7 +616,7 @@ function drawStaff(x,y,s,id) {
   }
   c.restore();
 }
-function drawMoses(x,y,s,back,lift) {
+function drawMoses(x,y,s,back,lift,unarmed=false) {
   c.save();
   c.translate(x,y);
   c.scale(s,s);
@@ -566,7 +628,7 @@ function drawMoses(x,y,s,back,lift) {
   for(const d of [-1,1]) {
     const hx=d*(17+6*lift), hy=5-31*lift;
     shape(robe,d*8,-5,hx-4,hy,hx+4,hy+3,d*10,9);
-    if(d===(back?1:-1)) drawStaff(hx,hy,1,back?equippedStaff:0);
+    if(!unarmed && d===(back?1:-1)) drawStaff(hx,hy,1,back?equippedStaff:0);
     oval(hx,hy,4,4,skin);
   }
   oval(0,-11,15,16,"#e1daca");
@@ -701,7 +763,7 @@ function slingshot(x, y, scale, release, id = equippedSling) {
   if (release < 0.5) oval(0,-6-release*7,2.7,2.4,"#777680");
   c.restore();
 }
-function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0, bend = 0) {
+function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0, bend = 0, unarmed = false) {
   c.save();
   c.translate(x,y);
   c.scale(scale*dir,scale);
@@ -737,7 +799,7 @@ function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0, bend =
       shape(hide,14*d,3,12*d,10,2*d,8,2*d,3);
       oval(d*(13-10*bend),4,3,7,skin);
     }
-  } else slingshot(20,3,1.25,release,back ? equippedSling : 0);
+  } else if (!unarmed) slingshot(20,3,1.25,release,back ? equippedSling : 0);
   c.restore();
 }
 const skins = [
@@ -1560,7 +1622,7 @@ function play(m) {
   keys = {};
   yaw = -Math.PI / 2;
   recoil = 0;
-  hero = unit(320, 500, 100, power);
+  hero = unit(320, 500, 100, m === "survive" ? -1 : power);
   rival = power === custom ? Math.floor(Math.random() * custom)
     : (power + 1 + Math.floor(Math.random() * (custom - 1))) % custom;
   if (m === "fight") enemies.push(unit(320, 210, 140, rival));
@@ -2660,6 +2722,8 @@ function city() {
   }
 }
 function hands(survival) {
+  const look = survival ? survivalLook.fighterId : power;
+  const skin = survival ? survivalLook.skin : outfits[power];
   c.save();
   let s = Math.min(W / 365, H / 500, 1.65);
   c.translate(
@@ -2677,14 +2741,14 @@ function hands(survival) {
     c.translate(0, tilt * 60);
     c.rotate(-tilt * 0.65);
   }
-  const dark = skins[outfits[power]][3] || "#181827",
-    metal = power === custom ? styles[creation.style] || "#646577" : "#646577",
+  const dark = skins[skin][3] || "#181827",
+    metal = look === custom ? styles[creation.style] || "#646577" : "#646577",
     col =
       survival && zone && weapon
         ? zones[zone].accent
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
-          : power === custom ? creation.energy : colors[power];
+          : look === custom ? creation.energy : colors[power];
   if (!survival && power === moses) {
     shape("#215e96",15,-42,59,-65,150,100,63,100);
     drawStaff(42,-62,6,equippedStaff);
@@ -2693,17 +2757,19 @@ function hands(survival) {
     return;
   }
   if (!survival && power === david) {
-    shape(skins[outfits[power]][2] || col, 0,-57,50,-72,138,100,40,100);
+    shape(skins[skin][2] || col, 0,-57,50,-72,138,100,40,100);
     shape("#793c1f",0,-57,50,-72,61,-48,12,-32);
     slingshot(21,-78,7,recoil/0.16);
     oval(21,-65,24,19,"#bf7b4e");
     c.restore();
     return;
   }
-  if (pose) shape(power === custom ? creation.suit : skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 190, 300, 72, 300);
-  else shape(power === custom ? creation.suit : skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 143, 88, 48, 87);
+  const sleeve = survival ? skins[skin][2] || colors[look] || "#333950"
+    : look === custom ? creation.suit : skins[skin][2] || "#333950";
+  if (pose) shape(sleeve, 10, -32, 57, -76, 190, 300, 72, 300);
+  else shape(sleeve, 10, -32, 57, -76, 143, 88, 48, 87);
   shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
-  shape(skins[outfits[power]][2] || col, 7, -28, 49, -50, 58, -38, 15, -15);
+  shape(skins[skin][2] || col, 7, -28, 49, -50, 58, -38, 15, -15);
   if (!survival) {
     for (let j = 0; j < 4; j++)
       oval(3 + j * 12, -84 - Math.sin(j) * 11, 8, 15, metal);
@@ -2811,13 +2877,27 @@ function hands(survival) {
   }
   c.restore();
 }
+function drawSurvivalWeapon() {
+  if (weapon !== 4) {
+    c.save();
+    c.translate(18, 2 + recoil * 29);
+    c.rotate(loading ? 0.85 : 0.24);
+    shape("#474459", -4, 3, -5, -16 - weapon * 4, 5, -16 - weapon * 4, 6, 1);
+    c.fillStyle = ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955"][weapon];
+    c.fillRect(-3, -14 - weapon * 4, 7, 3);
+    if (recoil > 0) oval(0, -20 - weapon * 4, 4, 7, "#ffdd59");
+    c.restore();
+  } else shape("#d6f8ff", 16, 0, 32, -31, 34, -22, 20, 2);
+}
 function drawChampion(survival) {
+  const look = survival ? survivalLook.fighterId : power;
+  const skin = survival ? survivalLook.skin : outfits[power];
   const p = project(hero, 0);
   const s = Math.min(p.k, W / 110, H / 238);
   const moving = stick?.dx || stick?.dy || keys.w || keys.a || keys.s || keys.d;
   const stride = moving ? Math.sin(time * 13) * 3 : 0;
-  const tint = hero.freeze > 0 ? "cyan" : skins[outfits[power]][2] || (survival ? "#36bbff" : colors[power]);
-  const dark = skins[outfits[power]][3] || "#232039";
+  const tint = hero.freeze > 0 ? "cyan" : skins[skin][2] || (colors[look] || "#36bbff");
+  const dark = skins[skin][3] || "#232039";
   c.save();
   c.translate(p.x, p.y);
   c.scale(s, s);
@@ -2828,6 +2908,13 @@ function drawChampion(survival) {
     c.translate(pose.dx * 19, pose.dy * 29);
     c.rotate(pose.roll * 0.5);
     if (power === 3) c.globalAlpha = 1 - 0.68 * pose.pulse;
+  }
+  if (survival && (look === david || look === moses)) {
+    if (look === david) shepherd(0,0,1,1,tint,true,0,stride,0,true);
+    else drawMoses(0,0,1,true,0,true);
+    drawSurvivalWeapon();
+    c.restore();
+    return;
   }
   if (!survival && power === moses) {
     drawMoses(0,0,1,true,bow(hero));
@@ -2847,16 +2934,7 @@ function drawChampion(survival) {
   }
   oval(0, 6, 13, 11, tint);
   shape(dark, -10, 1, 9, 9, 6, 13, -12, 5);
-  if (survival && weapon !== 4) {
-    c.save();
-    c.translate(18, 2 + recoil * 29);
-    c.rotate(loading ? 0.85 : 0.24);
-    shape("#474459", -4, 3, -5, -16 - weapon * 4, 5, -16 - weapon * 4, 6, 1);
-    c.fillStyle = ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955"][weapon];
-    c.fillRect(-3, -14 - weapon * 4, 7, 3);
-    if (recoil > 0) oval(0, -20 - weapon * 4, 4, 7, "#ffdd59");
-    c.restore();
-  } else if (survival) shape("#d6f8ff", 16, 0, 32, -31, 34, -22, 20, 2);
+  if (survival) drawSurvivalWeapon();
   else oval(20, -6, 6 + recoil * 15, 6 + recoil * 15, tint);
   oval(0, -9, 17, 15, tint);
   shape(
@@ -2880,11 +2958,11 @@ function drawChampion(survival) {
     13,
     -15,
   );
-  if (power === custom) {
+  if (look === custom) {
     costume(creation,true);
     suitDetails(creation);
     skinMark({Horns:2,Crown:3,Halo:4}[creation.gear]);
-  } else skinMark(outfits[power]);
+  } else skinMark(skin);
   shape(dark, -16, -10, 16, -10, 15, -4, -15, -4);
   shape(tint, -3, -6, -28, -1 + stride, -24, 4, -34, 10 + stride, -8, 6);
   oval(-4, -6, 5, 4, dark);
