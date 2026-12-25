@@ -1023,7 +1023,7 @@ function openBuilder() {
   };
   form.querySelector("button").onclick = () => builder.close();
   form.querySelector("#deleteHero").onclick = () => {
-    if (!creation || !confirm(`Delete ${creation.alias} and their custom power? Your next hero will keep your progress. Renown and purchases stay saved.`)) return;
+    if (!creation) return;
     try { localStorage.removeItem("chaosHero"); }
     catch { status.textContent = "Could not delete on this device."; return; }
     creation = null;
