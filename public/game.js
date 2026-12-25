@@ -248,7 +248,7 @@ const zones = [
 zones.push({name:"Blackgate Prison",gear:["Carbine","Scattergun","Grenadier","Baton"],tip:"Use the two tunnel entrances to cross the yard",sky:["#131529","#725367","#ff9942"],accent:"#ffb964",pins:[[100,0],[320,0],[540,0],[0,360]],damage:[25,20,23,155,56],rate:[.46,.17,.62,1.1,.38],ammo:[12,30,8,4]});
 let perks={},tunnel=null;
 const machines=[
-  ["Mystery Box",950,100,630,"box"],
+  ["Wooden Crate",950,100,630,"box"],
   ["Speed",1500,110,275,"speed"],
   ["Double damage",2000,505,275,"double"],
   ["150 HP",1500,510,600,"health"],
@@ -270,12 +270,20 @@ machineButton.onclick=()=>{
   credits-=cost; sound.play("purchase");
   notice=name+" active";until=time+3;
   if(key==="box"){
-    let choices=[1,2,3,4].filter(i=>!owned[i]);
-    if(!choices.length)choices=[1,2,3].filter(i=>i!==weapon);
-    const i=choices[Math.floor(Math.random()*choices.length)];
-    owned[i]=true;
-    if(i<4){rounds[i]=capacity[i];reserve[i]+=capacity[i]}
-    loading=0;equip(i);notice="Mystery Box · "+weapons[i];
+    const pool = zones.flatMap((map, mapIndex) =>
+      map.gear.slice(0, 3).map((gun, index) => ({ gun, mapIndex, slot: index + 1 })));
+    const newGuns = pool.filter(({gun, slot}) => !owned[slot] || weapons[slot] !== gun);
+    const { gun, mapIndex, slot } = newGuns[Math.floor(Math.random() * newGuns.length)];
+    weapons[slot] = gun;
+    gunZones[slot] = mapIndex;
+    capacity[slot] = zones[mapIndex].ammo[slot];
+    rounds[slot] = capacity[slot];
+    reserve[slot] = 2 * capacity[slot];
+    upgrades[slot] = 0;
+    owned[slot] = true;
+    loading = 0;
+    equip(slot);
+    notice = "Crate · " + gun;
   }else{
     perks[key]=true;
     if(key==="health"){hero.max=150;hero.hp+=50}
@@ -298,6 +306,18 @@ function stations(){
     const p=project({x,y},25);if(!p)continue;
     const s=Math.min(1.6,Math.max(.48,p.k*.72));
     c.save();c.translate(p.x,p.y);c.scale(s,s);
+    if (key === "box") {
+      c.fillStyle = "#754423";
+      c.fillRect(-44,-29,88,59);
+      c.strokeStyle = "#e0a46b";
+      c.strokeRect(-44,-29,88,59);
+      for (const x of [-35, 28]) c.fillRect(x,-29,7,59);
+      shape("#af7440",-41,23,36,-27,44,-20,-35,29);
+      label("?",0,10,28,"#fff3b0");
+      label("950 cr",0,46,16,"#ffcf57");
+      c.restore();
+      continue;
+    }
     const col=perks[key]?"#86ffab":"#ffcf57";
     c.fillStyle="#251839";c.fillRect(-39,-35,78,70);
     c.strokeStyle=col;c.lineWidth=2;c.strokeRect(-39,-35,78,70);
@@ -339,7 +359,7 @@ function tunnelView(){
 
 let zone = 0,
   weapons,
-  capacity;
+  capacity, gunZones = [];
 // Survival reads only the selected artwork, never the fighter's combat stats.
 let survivalLook = { fighterId: 0, skin: 0 };
 function survivalLooks() {
@@ -429,7 +449,7 @@ function pickMap() {
   picker.querySelectorAll("*").forEach(el => el.style.touchAction = "pan-y");
 }
 function shortName(i) {
-  return !zone && i === 3 ? "Rocket" : weapons[i];
+  return gunZones[i] === 0 && i === 3 ? "Rocket" : weapons[i];
 }
 function elementalHit(e, d, src, element) {
   hit(e, d, src);
@@ -2369,7 +2389,8 @@ function play(m, tournament=false) {
   mode = m;
   if (m !== "survive") zone = 0;
   weapons = [".12 Magnum", ...zones[zone].gear];
-  capacity = zones[zone].ammo;
+  capacity = zones[zone].ammo.slice();
+  gunZones = weapons.map(() => zone);
   picker.hidden = panel.hidden = true;
   pauseBtn.hidden = false;
   cameraButton.hidden = false;
@@ -3032,39 +3053,40 @@ function attack() {
   if (mode !== "survive" || weapon !== 4) yaw = t;
   hero.dir = target.x > hero.x ? 1 : -1;
   if (mode !== "survive") return special(hero, target);
-  const kit = zones[zone];
+  const gunZone = gunZones[weapon];
+  const kit = zones[gunZone];
   hero.cd = kit.rate[weapon];
   if (weapon === 4) {
     ring(hero, 95, "#fff");
     for (let e of enemies)
-      if (dist(hero, e) < 105) elementalHit(e, kit.damage[4]*(perks.double?2:1), hero, zone);
+      if (dist(hero, e) < 105) elementalHit(e, kit.damage[4]*(perks.double?2:1), hero, gunZone);
     return;
   }
-  for (let j of weapon !== 2 || zone === 2
+  for (let j of weapon !== 2 || gunZone === 2
     ? [0]
-    : zone === 1
+    : gunZone === 1
       ? [-3, -2, -1, 0, 1, 2, 3]
-      : zone === 3
+      : gunZone === 3
         ? [-1, 0, 1]
         : [-2, -1, 0, 1, 2])
     shots.push({
       x: hero.x,
       y: hero.y,
       t: t + j * 0.14,
-      s: zone === 2 && weapon === 3 ? 840 : weapon === 3 ? 340 : 560,
+      s: gunZone === 2 && weapon === 3 ? 840 : weapon === 3 ? 340 : 560,
       r: weapon === 3 ? 10 : 5,
       d: kit.damage[weapon] * (perks.double?2:1) * (1 + upgrades[weapon] * 0.25),
-      element: weapon ? zone : 0,
+      element: weapon ? gunZone : 0,
       src: hero,
       col:
-        zone && weapon
+        gunZone && weapon
           ? kit.accent
           : weapon === 3
             ? "orange"
             : weapon === 0
               ? "#fffba1"
               : "cyan",
-      blast: weapon === 3 ? [128, 150, 95, 165, 135][zone] : 0,
+      blast: weapon === 3 ? [128, 150, 95, 165, 135][gunZone] : 0,
     });
 }
 // Stagger throws across the horde. Lock the landing point before launch.
