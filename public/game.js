@@ -744,9 +744,11 @@ try {
   else levels = JSON.parse(localStorage.chaosXP || "null") || levels;
 } catch {}
 // Fill newly added hero slots in saves from earlier versions.
-for (const values of [levels, renown, rebirths, wins]) {
+for (const values of [levels, renown, rebirths, wins, outfits]) {
   while (values.length < names.length) values.push(0);
 }
+// Equipping a newer hero on an old save can leave null gaps in the outfit list.
+outfits = names.map((_, i) => outfits[i] ?? 0);
 function saveProgress() {
   try {
     localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths, wins, outfits, ownedSkins, skinCost, staffs: { equippedStaff, ownedStaffs, staffCost }, slings: { equippedSling, unlocked: ownedSlings, spent } });
@@ -1710,7 +1712,7 @@ function start(survival) {
   if (survival) return pickMap();
   picker.hidden = false;
   picker.innerHTML =
-    '<div style="width:min(94vw,640px)"><div style="font-size:clamp(24px,5vh,46px)">Pick one power</div><div id="powers"></div><p id="info"></p><button id="powerShop">Shop</button> <button id="rebirth" hidden style="color:#ffdc35">Rebirth</button> <button onclick="location.reload()">Back</button> <button onclick="play(\'train\')">Train</button> <button style="color:#15122a;background:#ffdc35" onclick="play(\'fight\')">Fight!</button></div>';
+    '<div style="width:min(94vw,640px);max-height:95dvh;display:flex;flex-direction:column"><div style="font-size:clamp(24px,5vh,46px)">Pick one power</div><div id="powers"></div><p id="info"></p><div><button id="powerShop">Shop</button> <button id="rebirth" hidden style="color:#ffdc35">Rebirth</button> <button onclick="location.reload()">Back</button> <button onclick="play(\'train\')">Train</button> <button style="color:#15122a;background:#ffdc35" onclick="play(\'fight\')">Fight!</button></div></div>';
   $("powerShop").textContent = "★ " + balance() + " · Shop";
   $("powerShop").onclick = () => showSkins();
   picker.style.cssText = "overflow-y:auto;justify-content:safe center;touch-action:pan-y;padding:8px 0";
@@ -1718,7 +1720,7 @@ function start(survival) {
   $("powers").style.cssText =
     "display:grid;grid-template-columns:repeat(" +
     (innerHeight < 520 ? 4 : 2) +
-    ",1fr);gap:9px;margin:2vh 0";
+    ",1fr);gap:9px;margin:2vh 0;overflow-y:auto;min-height:72px;padding:4px 2px 8px";
   names.forEach((name, i) => {
     if (i === custom && !creation) return;
     let b = document.createElement("button");
@@ -1744,7 +1746,7 @@ function start(survival) {
   edit.onclick = slots;edit.textContent="My heroes";
   edit.style.touchAction = "pan-y";
   $("powers").append(edit);
-  hubAction("Tournament · 100 ★",beginCup,$("powers"));
+  hubAction("Tournament · 100 ★",beginCup,$("powers")).style.touchAction = "pan-y";
   choose(power);
 }
 function level(i) {
@@ -4040,7 +4042,7 @@ function drawScene() {
             ? "EMPTY"
             : "BASH"
           : "ATTACK"
-      : "POWER",
+      : power === samson ? "PUNCH" : "POWER",
     attackX,
     y + 6,
     21,
