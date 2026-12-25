@@ -43,6 +43,12 @@ const colors = [
 ];
 const moses = names.indexOf("Moses");
 const david = names.indexOf("David");
+const custom = names.length;
+let creation = null;
+try { creation = JSON.parse(localStorage.chaosHero || "null"); } catch {}
+names.push(creation?.alias || "");
+moves.push(creation?.ability || "");
+colors.push(creation?.suit || "#a464ff");
 const zones = [
   {
     name: "Abandoned City",
@@ -448,7 +454,7 @@ try {
     ({ levels, renown, rebirths } = saved);
     // Honor recorded legacy outfits without reclaiming refunded Renown.
     outfits = saved.outfits || names.map(() => saved.equipped || 0);
-    outfits[david] = outfits[moses] = 0;
+    outfits[david] = outfits[moses] = outfits[custom] = 0;
     if (saved.staffs) ({ equippedStaff, ownedStaffs, staffCost } = saved.staffs);
     ownedSkins = saved.ownedSkins || saved.unlocked || [0];
     skinCost = saved.skinCost || 0;
@@ -811,6 +817,100 @@ const wardrobe = document.createElement("dialog");
 wardrobe.setAttribute("aria-label", "Hero skins, staffs and slingshots");
 wardrobe.style.cssText = "background:#17152f;color:white;border:2px solid #8177af;border-radius:18px;width:min(96vw,560px);max-height:92dvh;padding:12px;touch-action:pan-y";
 document.body.append(wardrobe);
+const builder = document.createElement("dialog");
+builder.id = "builder";
+builder.setAttribute("aria-label","Build your hero");
+builder.style.cssText = wardrobe.style.cssText;
+document.body.append(builder);
+const buildButton = document.createElement("button");
+buildButton.textContent = "Build Hero";
+buildButton.style.cssText = "display:block;margin:6px auto;background:#ffdc35;color:#201638;font-size:18px";
+titleGroup.append(buildButton);
+buildButton.onclick = openBuilder;
+function costume(design, back) {
+  const accent = design.energy;
+  if (design.gear === "Wings") {
+    for (const d of [-1,1])
+      shape(accent, 10*d,0,34*d,-22,30*d,-5,25*d,-8,25*d,4,16*d,10);
+  }
+  if (back) {
+    shape(accent,-12,-2,12,-2,18,17,0,13,-18,17);
+    shape(design.suit,0,0,5,5,0,11,-5,5);
+  }
+}
+function openBuilder() {
+  const initial = creation || { alias:"Nova", ability:"Cosmic Rush", suit:"#a464ff",
+    energy:"#5cffe0", gear:"Wings", attack:"Bolt", effect:"Freeze" };
+  builder.innerHTML = `<style>
+    #builder * {touch-action:pan-y}
+    #builder form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    #builder label {font:bold 14px system-ui;text-align:left;letter-spacing:0}
+    #builder input,#builder select {display:block;width:100%;height:42px;margin-top:4px;background:#302951;color:white;border:1px solid #847bb2;border-radius:9px;font:16px system-ui;padding:5px;user-select:text;-webkit-user-select:text;touch-action:auto}
+    #builder canvas {width:100%;max-height:22dvh;object-fit:contain}
+    #builder::backdrop {background:#090520cf}
+  </style>
+  <div style="color:#ffdc35;font-size:26px">Build your hero</div>
+  <canvas width="600" height="210"></canvas>
+  <form>
+    <label>Hero name<input name="alias" maxlength="16" required></label>
+    <label>Power name<input name="ability" maxlength="20" required></label>
+    <label>Suit<input type="color" name="suit"></label>
+    <label>Power color<input type="color" name="energy"></label>
+    <label>Gear<select name="gear"><option>Wings</option><option>Horns</option><option>Crown</option><option>Halo</option></select></label>
+    <label>Attack<select name="attack"><option>Bolt</option><option>Beam</option><option>Dash</option></select></label>
+    <label>Effect<select name="effect"><option>Freeze</option><option>Burn</option><option>Knockback</option></select></label>
+    <output style="align-self:center;font:14px system-ui"></output>
+    <button type="button">Cancel</button><button style="background:#ffdc35;color:#211634">Save & play</button>
+  </form>`;
+  const form = builder.querySelector("form");
+  for (const key of Object.keys(initial)) form.elements.namedItem(key).value = initial[key];
+  const read = () => Object.fromEntries(new FormData(form));
+  const status = form.querySelector("output");
+  form.oninput = () => {
+    const d = read();
+    status.textContent = d.attack + " + " + d.effect;
+    const previous = c;
+    c = builder.querySelector("canvas").getContext("2d");
+    c.save();
+    c.clearRect(0,0,600,210);
+    c.translate(230,133);
+    c.scale(3,3);
+    costume(d,false);
+    fighter(0,0,1,d.suit);
+    skinMark({Horns:2,Crown:3,Halo:4}[d.gear]);
+    const y = -6;
+    if (d.attack === "Beam") shape(d.energy,20,y-2,98,y-5,98,y+5,20,y+2);
+    if (d.attack === "Dash") for (let j=-1;j<=1;j++)
+      shape(d.energy,30,y+j*7,75,y+j*7-2,80,y+j*7+2);
+    oval(91,y,11,11,d.energy);
+    oval(88,y-3,4,4,"white");
+    c.restore();
+    c = previous;
+  };
+  form.querySelector("button").onclick = () => builder.close();
+  form.onsubmit = e => {
+    e.preventDefault();
+    const d = read();
+    d.alias = d.alias.trim();
+    d.ability = d.ability.trim();
+    if (!d.alias || !d.ability) {
+      status.textContent = "Enter both names.";
+      return;
+    }
+    try { localStorage.chaosHero = JSON.stringify(d); }
+    catch { status.textContent = "Could not save on this device."; return; }
+    creation = d;
+    names[custom] = d.alias;
+    moves[custom] = d.ability;
+    colors[custom] = d.suit;
+    power = custom;
+    builder.close();
+    start(false);
+  };
+  form.oninput();
+  builder.showModal();
+}
+
 function equipSkin(id, i) {
   if (!available(id, i)) return;
   const staff = i === moses, sling = i === david;
@@ -831,6 +931,7 @@ function equipSkin(id, i) {
   if ($("powerShop")) $("powerShop").textContent = "★ " + balance() + " · Shop";
 }
 function showSkins(mine = false, i = power) {
+  if (i === custom) i = 0;
   const staff = i === moses, sling = i === david;
   const unlocked = staff ? ownedStaffs : sling ? ownedSlings : ownedSkins;
   wardrobe.innerHTML = `
@@ -840,7 +941,7 @@ function showSkins(mine = false, i = power) {
     </div>
     <small style="margin:8px">Earn 5 Renown per win. Spending keeps your damage bonus.</small>
     <select id="skinHero" aria-label="Hero" style="font:bold 16px system-ui;padding:9px;background:#323058;color:white;border-radius:10px;margin:4px">
-      ${names.map((name,j) => `<option value="${j}" ${i === j ? "selected" : ""}>${name}</option>`).join("")}
+      ${names.slice(0,custom).map((name,j) => `<option value="${j}" ${i === j ? "selected" : ""}>${name}</option>`).join("")}
     </select>
     <button id="browseSkins">Shop</button> <button id="mySkins">My ${staff ? "staffs" : sling ? "slingshots" : "skins"} (${unlocked.filter(id => available(id,i)).length})</button>
     <div id="skinGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0 6px"></div>`;
@@ -898,15 +999,25 @@ function start(survival) {
     (innerHeight < 520 ? 4 : 2) +
     ",1fr);gap:9px;margin:2vh 0";
   names.forEach((name, i) => {
+    if (i === custom && !creation) return;
     let b = document.createElement("button");
     b.style.cssText =
       "color:" + colors[i] + ";font-size:clamp(17px,3vh,26px);padding:1vh 1px";
-    b.innerHTML =
-      name + " · Lv " + level(i) + "<small>" + moves[i] + "</small>";
+    b.textContent = name + " · Lv " + level(i);
+    const description = document.createElement("small");
+    description.textContent = moves[i];
+    b.append(description);
+    b.style.overflowWrap = "anywhere";
+    if (i === custom) b.style.gridColumn = "1 / -1";
     b.onclick = () => choose(i);
     b.style.touchAction = "pan-y";
     $("powers").append(b);
   });
+  const edit = document.createElement("button");
+  edit.textContent = creation ? "Edit hero" : "Build Hero";
+  edit.onclick = openBuilder;
+  edit.style.touchAction = "pan-y";
+  $("powers").append(edit);
   choose(power);
 }
 function level(i) {
@@ -1355,7 +1466,8 @@ function play(m) {
   yaw = -Math.PI / 2;
   recoil = 0;
   hero = unit(320, 500, 100, power);
-  rival = (power + 1 + Math.floor(Math.random() * (names.length - 1))) % names.length;
+  rival = power === custom ? Math.floor(Math.random() * custom)
+    : (power + 1 + Math.floor(Math.random() * (custom - 1))) % custom;
   if (m === "fight") enemies.push(unit(320, 210, 140, rival));
   if (m === "train") enemies.push(unit(320, 300, 1000, -1));
   bar.innerHTML = "";
@@ -1738,12 +1850,32 @@ function hit(a, d, src) {
   a.flash = 0.13;
   if (src && !a.boss && mode !== "train") move(a, angle(src, a), 9);
 }
+function customHit(target, damage, source) {
+  const effect = creation.effect;
+  elementalHit(target, damage, source, effect === "Freeze" ? 1 : effect === "Burn" ? 3 : 0);
+  if (effect === "Knockback" && mode !== "train")
+    move(target, angle(source, target), 85);
+}
 function special(a, b) {
   let i = a.i,
     k = a === hero ? 1 + damageBonus(i) / 100 : 0.9,
     col = colors[i],
     t = angle(a, b);
   if (a !== hero) a.cd = 2.1;
+  if (i === custom) {
+    const { attack, energy } = creation;
+    if (attack === "Bolt") {
+      shots.push({x:a.x, y:a.y, t, src:a, s:580, r:11, d:30*k, col:energy, custom:true});
+    } else {
+      if (attack === "Dash") {
+        ring(a, 60, energy);
+        move(a, t, Math.max(0, dist(a,b)-48));
+      } else ring(a, 0, energy, b);
+      ring(b, 65, energy);
+      customHit(b, (attack === "Dash" ? 32 : 24)*k, a);
+    }
+    return;
+  }
   if (i === moses) {
     shots.push({x:a.x,y:a.y,t,src:a,s:530,r:9,d:26*k,col});
     return;
@@ -2024,7 +2156,8 @@ function tick(dt, elapsed = dt) {
       ring(s, s.blast || 21, s.col);
       for (let e of targets)
         if (dist(e, s) < (s.blast || (e.boss || mode === "train" ? 36 : 20) + s.r)) {
-          elementalHit(e, s.d, s.src, s.element);
+          if (s.custom) customHit(e, s.d, s.src);
+          else elementalHit(e, s.d, s.src, s.element);
           if (s.ice) e.freeze = 0.5;
         }
       return false;
@@ -2438,7 +2571,7 @@ function hands(survival) {
         ? zones[zone].accent
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
-          : colors[power];
+          : power === custom ? creation.energy : colors[power];
   if (!survival && power === moses) {
     shape("#215e96",15,-42,59,-65,150,100,63,100);
     drawStaff(42,-62,6,equippedStaff);
@@ -2454,8 +2587,8 @@ function hands(survival) {
     c.restore();
     return;
   }
-  if (pose) shape(skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 190, 300, 72, 300);
-  else shape(skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 143, 88, 48, 87);
+  if (pose) shape(power === custom ? creation.suit : skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 190, 300, 72, 300);
+  else shape(power === custom ? creation.suit : skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 143, 88, 48, 87);
   shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
   shape(skins[outfits[power]][2] || col, 7, -28, 49, -50, 58, -38, 15, -15);
   if (!survival) {
@@ -2634,7 +2767,10 @@ function drawChampion(survival) {
     13,
     -15,
   );
-  skinMark(outfits[power]);
+  if (power === custom) {
+    costume(creation,true);
+    skinMark({Horns:2,Crown:3,Halo:4}[creation.gear]);
+  } else skinMark(outfits[power]);
   shape(dark, -16, -10, 16, -10, 15, -4, -15, -4);
   shape(tint, -3, -6, -28, -1 + stride, -24, 4, -34, 10 + stride, -8, 6);
   oval(-4, -6, 5, 4, dark);
@@ -2994,6 +3130,7 @@ screenGame.onlostpointercapture =
       if (held === e.pointerId) held = null;
     };
 onkeydown = (e) => {
+  if (builder.open) return;
   keys[e.key.toLowerCase()] = true;
   if (e.key.toLowerCase() === "v" && !e.repeat) cameraButton.click();
   if (e.key.toLowerCase() === "r") reload();
