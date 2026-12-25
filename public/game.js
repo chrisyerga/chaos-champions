@@ -883,7 +883,165 @@ document.body.append(builder);
 const buildButton = document.createElement("button");
 buildButton.textContent = "Build Hero";
 buildButton.style.cssText = "display:block;margin:6px auto;background:#ffdc35;color:#201638;font-size:18px";
-titleGroup.append(buildButton);
+const menuActions = document.createElement("div");
+menuActions.style.cssText = "display:flex;justify-content:center;flex-wrap:wrap;gap:6px";
+buildButton.style.margin = "5px 0";
+titleGroup.append(menuActions);
+menuActions.append(buildButton);
+const sound = (() => {
+  let context, music, effects, noise, next = 0, step = 0, lastKill = -1;
+  const prefs = { music: true, effects: true };
+  try {
+    for (const key of Object.keys(prefs))
+      prefs[key] = localStorage["chaosAudio_" + key] !== "off";
+  } catch {}
+  function apply() {
+    if (!context) return;
+    music.gain.setTargetAtTime(prefs.music ? 0.24 : 0, context.currentTime, 0.015);
+    effects.gain.setTargetAtTime(prefs.effects ? 0.6 : 0, context.currentTime, 0.01);
+  }
+  function unlock() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio || document.hidden) return;
+    if (!context) {
+      try {
+        context = new Audio();
+        const output = context.createDynamicsCompressor();
+        output.connect(context.destination);
+        music = context.createGain();
+        effects = context.createGain();
+        music.gain.value = effects.gain.value = 0;
+        music.connect(output);
+        effects.connect(output);
+        noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i=0;i<data.length;i++) data[i] = Math.random()*2-1;
+        apply();
+      } catch { context = null; return; }
+    }
+    if (context.state !== "running") context.resume().catch(() => {});
+  }
+  // Short pitched notes and filtered noise share a soft attack and decay.
+  function voice(bus, at, type, hz, end, length, volume) {
+    const gain = context.createGain();
+    const env = gain.gain;
+    env.setValueAtTime(0, at);
+    env.linearRampToValueAtTime(volume, at+0.005);
+    env.exponentialRampToValueAtTime(0.0001, at+length);
+    gain.connect(bus);
+    let source, pitch;
+    if (type === "noise") {
+      source = context.createBufferSource();
+      source.buffer = noise;
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      pitch = filter.frequency;
+      source.connect(filter);
+      filter.connect(gain);
+    } else {
+      source = context.createOscillator();
+      source.type = type;
+      pitch = source.frequency;
+      source.connect(gain);
+    }
+    pitch.setValueAtTime(hz,at);
+    pitch.exponentialRampToValueAtTime(end,at+length);
+    source.start(at);
+    source.stop(at+length);
+  }
+  const bass = [110,87.31,130.81,98,110,87.31,146.83,98];
+  const melody = [659,0,523,587,0,440,0,523, 440,0,392,0,349,0,440,0,
+    523,0,659,0,784,659,0,587, 392,0,494,0,587,0,0,0];
+  function tick() {
+    if (!prefs.music || context?.state !== "running" || document.hidden) return;
+    const now = context.currentTime;
+    if (next < now) next = now+0.01;
+    while (next < now+0.14) {
+      const beat = step%8, root = bass[Math.floor(step/8)];
+      const note = melody[step%32];
+      if (beat%2 === 0) {
+        const f = root*(beat===6 ? 1.5 : 1);
+        voice(music,next,"triangle",f,f,0.42,0.29);
+      }
+      if (note) {
+        voice(music,next,"triangle",note,note,0.39,0.13);
+        voice(music,next+0.19,"sine",note,note,0.28,0.048);
+      }
+      if (beat===0 || beat===4) voice(music,next,"sine",139,43,0.2,0.35);
+      if (beat===2 || beat===6) voice(music,next,"noise",3400,480,0.14,0.13);
+      if (beat%2) voice(music,next,"noise",8400,3800,0.045,0.055);
+      step = (step+1)%64;
+      next += 0.25;
+    }
+  }
+  function play(event, gun=0) {
+    if (!prefs.effects || context?.state !== "running" || document.hidden) return;
+    const now = context.currentTime;
+    const hit = (delay,...args) => voice(effects,now+delay,...args);
+    if (event === "shot") {
+      const length = [0.24,0.14,0.4,0.65][gun];
+      hit(0,"noise",[5800,7800,4600,2200][gun],150,length,0.55);
+      hit(0,"triangle",[240,310,175,115][gun],36,length,0.5);
+      if (gun===3) hit(0.04,"sine",90,32,0.55,0.38);
+    } else if (event === "reload" || event === "loaded") {
+      hit(0,"noise",5500,720,0.09,0.34);
+      hit(0.08,"square",event==="loaded"?760:390,180,0.055,0.085);
+      hit(0.09,"noise",3700,550,0.13,0.29);
+    } else if (event === "purchase") {
+      [660,880,1320].forEach((f,i)=>hit(i*0.065,"sine",f,f,0.26,0.24));
+    } else if (event === "kill" && now-lastKill>0.06) {
+      lastKill = now;
+      hit(0,"noise",1700,95,0.3,0.33);
+      hit(0,"sawtooth",155,42,0.34,0.13);
+      hit(0.08,"sine",950,1250,0.14,0.12);
+    }
+  }
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label","Sound settings");
+  dialog.style.cssText = "background:#17152f;color:white;border:2px solid #8177af;border-radius:18px;padding:20px;width:min(90vw,360px)";
+  document.body.append(dialog);
+  const heading = document.createElement("div");
+  heading.textContent = "Sound settings";
+  heading.style.color = "#ffdc35";
+  dialog.append(heading);
+  for (const key of Object.keys(prefs)) {
+    const toggle = document.createElement("button");
+    toggle.style.cssText = "display:block;width:100%;margin:14px 0;min-height:44px";
+    function refresh() {
+      toggle.textContent = (key==="music" ? "Music" : "Sound effects") + (prefs[key] ? " · On" : " · Off");
+      toggle.setAttribute("aria-pressed",String(prefs[key]));
+      toggle.style.color = prefs[key] ? "#92ffca" : "#ccc4df";
+    }
+    toggle.onclick = () => {
+      prefs[key] = !prefs[key];
+      try { localStorage["chaosAudio_"+key] = prefs[key] ? "on" : "off"; } catch {}
+      apply();
+      refresh();
+      if (key==="effects") play("purchase");
+    };
+    refresh();
+    dialog.append(toggle);
+  }
+  const done = document.createElement("button");
+  done.textContent = "Done";
+  done.onclick = () => dialog.close();
+  dialog.append(done);
+  for (const container of [menuActions,panel.querySelector("div")]) {
+    const button = document.createElement("button");
+    button.textContent = "Settings";
+    button.style.cssText = "margin:5px;font-size:17px;min-height:42px";
+    button.onclick = () => dialog.showModal();
+    container.append(button);
+  }
+  for (const event of ["click","keydown","pointerup"])
+    document.addEventListener(event,unlock,true);
+  document.addEventListener("visibilitychange",()=>{
+    if (document.hidden) context?.suspend().catch(()=>{});
+    else if (context) unlock();
+  });
+  return { play, tick };
+})();
+
 buildButton.onclick = openBuilder;
 function costume(design, back) {
   const accent = design.energy;
@@ -1067,6 +1225,7 @@ function equipSkin(id, i) {
     else if (sling) spent += price;
     else skinCost += price;
     unlocked.push(id);
+    sound.play("purchase");
   }
   if (staff) equippedStaff = id;
   else if (sling) equippedSling = id;
@@ -1718,6 +1877,7 @@ function deal(id, cost, apply) {
   $(id).onclick = () => {
     if (supply.hidden || $(id).disabled || credits < cost) return;
     credits -= cost;
+    sound.play("purchase");
     apply();
     refreshStore();
   };
@@ -1761,6 +1921,7 @@ $("continueWave").onclick = () => {
 };
 function fillMagazine() {
   const n = Math.min(reserve[weapon], capacity[weapon] - rounds[weapon]);
+  if (n) sound.play("loaded");
   rounds[weapon] += n;
   reserve[weapon] -= n;
 }
@@ -1775,6 +1936,7 @@ function reload() {
   )
     return;
   loading = reloadSeconds[weapon];
+  sound.play("reload");
 }
 reloadBtn.onclick = reload;
 function updateReload() {
@@ -1877,6 +2039,7 @@ upgradeButton.onclick = () => {
   const price = upgradePrice(weapon);
   if (credits < price) return;
   credits -= price;
+  sound.play("purchase");
   upgrades[weapon]++;
   notice = weapons[weapon] + " · +" + upgrades[weapon] * 25 + "% damage";
   until = time + 2;
@@ -1924,6 +2087,7 @@ function equip(i) {
       return;
     }
     credits -= prices[i];
+    sound.play("purchase");
     owned[i] = true;
     notice = weapons[i] + " unlocked!";
   }
@@ -2219,6 +2383,7 @@ function attack() {
     }
     if (nearest === Infinity) return;
     rounds[weapon]--;
+    sound.play("shot",weapon);
   }
   recoil = 0.16;
   const t = angle(hero, target);
@@ -2425,6 +2590,7 @@ function tick(dt, elapsed = dt) {
     kills++;
     if (mode === "survive") {
       credits += 100;
+      sound.play("kill");
       effects.push({ x: e.x, y: e.y, life: 0.8, reward: true });
     }
 
@@ -3428,6 +3594,7 @@ onkeydown = (e) => {
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 let last = 0;
 function frame(t) {
+  sound.tick();
   if (running) {
     const elapsed = Math.max(0, (t - last) / 1000);
     tick(Math.min(0.04, elapsed), elapsed);
