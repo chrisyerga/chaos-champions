@@ -861,6 +861,7 @@ function openBuilder() {
     <label>Effect<select name="effect"><option>Freeze</option><option>Burn</option><option>Knockback</option></select></label>
     <output style="align-self:center;font:14px system-ui"></output>
     <button type="button">Cancel</button><button style="background:#ffdc35;color:#211634">Save & play</button>
+    <button type="button" id="deleteHero" style="grid-column:1/-1;color:#ffacac;border-color:#df6679" ${creation ? "" : "hidden"}>Delete Hero</button>
   </form>`;
   const form = builder.querySelector("form");
   for (const key of Object.keys(initial)) form.elements.namedItem(key).value = initial[key];
@@ -888,6 +889,17 @@ function openBuilder() {
     c = previous;
   };
   form.querySelector("button").onclick = () => builder.close();
+  form.querySelector("#deleteHero").onclick = () => {
+    if (!creation || !confirm(`Delete ${creation.alias} and their custom power? Your next hero will keep your progress. Renown and purchases stay saved.`)) return;
+    try { localStorage.removeItem("chaosHero"); }
+    catch { status.textContent = "Could not delete on this device."; return; }
+    creation = null;
+    names[custom] = moves[custom] = "";
+    colors[custom] = "#a464ff";
+    if (power === custom) power = 0;
+    builder.close();
+    if (!picker.hidden) start(false);
+  };
   form.onsubmit = e => {
     e.preventDefault();
     const d = read();
