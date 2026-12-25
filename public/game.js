@@ -1604,8 +1604,12 @@ function dancePose(){
   if(danceStart===null) return null;
   const t=time-danceStart, beat=t*Math.PI*2;
   const swing=Math.sin(beat), hop=Math.abs(Math.sin(beat));
-  const side=extra.dance===1?14:extra.dance===2?6:19;
-  return {beat,hop,dx:side*swing,lift:hop*(extra.dance===3?12:5),
+  const sway = [0, 14, 6, 19][extra.dance] || 0;
+  // Victory Shuffle steps left first, then crosses to the right.
+  const offset = victoryDance && extra.dance === 1
+    ? -38 * Math.sin(beat / 4)
+    : sway * swing;
+  return {beat,hop,dx:offset,lift:hop*(extra.dance===3?12:5),
     roll:swing*(extra.dance === 2 ? 0.36 : 0.14),step:Math.sin(beat*2)*6};
 }
 function danceTransform(pose){
