@@ -492,15 +492,25 @@ function choose(i) {
       ? "Max level"
       : 4 - (levels[i] % 4) + " training hits to level up");
 }
+let moveX, attackX;
 function resize() {
-  W = innerWidth;
-  H = innerHeight;
+  const width = screenGame.clientWidth || innerWidth;
+  const height = screenGame.clientHeight || innerHeight;
+  if (W && (W > H) !== (width > height)) {
+    look = stick = held = null;
+  }
+  W = width;
+  H = height;
+  const style = getComputedStyle(screenGame);
+  moveX = 70 + (parseFloat(style.getPropertyValue("--safe-left")) || 0);
+  attackX = W - 70 - (parseFloat(style.getPropertyValue("--safe-right")) || 0);
   let ratio = Math.min(devicePixelRatio, 2);
   screenGame.width = W * ratio;
   screenGame.height = H * ratio;
   c.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 onresize = resize;
+if (window.ResizeObserver) new ResizeObserver(resize).observe(screenGame);
 resize();
 function unit(x, y, hp, i) {
   return {
@@ -2275,16 +2285,16 @@ function draw() {
   statusBar(survival, training);
   updateReload();
   let y = controlY();
-  oval(70, y, 49, 49, "#ffffff27");
+  oval(moveX, y, 49, 49, "#ffffff27");
   oval(
-    70 + (stick?.dx || 0) * 28,
+    moveX + (stick?.dx || 0) * 28,
     y + (stick?.dy || 0) * 28,
     23,
     23,
     "#7774a9",
   );
   oval(
-    W - 70,
+    attackX,
     y,
     49,
     49,
@@ -2304,13 +2314,13 @@ function draw() {
             : "BASH"
           : "ATTACK"
       : "POWER",
-    W - 70,
+    attackX,
     y + 6,
     21,
   );
   if (time < 4 && H > 410) {
-    label("Drag to move", 78, y - 57, 16);
-    if (!survival) label("Tap for power", W - 76, y - 57, 16);
+    label("Drag to move", moveX + 8, y - 57, 16);
+    if (!survival) label("Tap for power", attackX - 6, y - 57, 16);
   }
 }
 function controlY() {
@@ -2319,7 +2329,7 @@ function controlY() {
 screenGame.onpointerdown = (e) => {
   if (!running) return;
   screenGame.setPointerCapture(e.pointerId);
-  if (Math.hypot(e.clientX - (W - 70), e.clientY - controlY()) < 64) {
+  if (Math.hypot(e.clientX - attackX, e.clientY - controlY()) < 64) {
     held = e.pointerId;
     attack();
   } else if (e.clientX > W / 2 || e.clientY < controlY() - 80) {
