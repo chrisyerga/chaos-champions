@@ -1628,20 +1628,23 @@ function finishVictoryDance() {
   victory();
 }
 function openRenownWheel() {
-  const multipliers = [1, 2, 1, 3, 2, 5];
+  const multipliers = [1, 2, 1, 3, 2, 5, 10];
+  const slice = 360 / multipliers.length;
+  const colors = ["#4d368e", "#13616d", "#61499c", "#8c315f", "#13616d", "#86510d", "#9c3045"];
+  const segments = colors.map((color, i) => `${color} ${i * slice}deg ${(i + 1) * slice}deg`).join(",");
   let spun = false;
   const dialog = document.createElement("dialog");
   dialog.setAttribute("aria-label", "Renown multiplier wheel");
   dialog.style.cssText = "background:#17152f;color:white;border:2px solid #ffdc35;border-radius:18px;text-align:center;max-height:90dvh";
   dialog.innerHTML = `<div>Renown Wheel</div>
     <div aria-hidden="true" style="color:#ffdc35">▼</div>
-    <div style="position:relative;width:min(62vw,48dvh,220px);aspect-ratio:1;margin:0 auto 12px;border-radius:50%;background:conic-gradient(from -30deg,#4d368e 60deg,#13616d 0 120deg,#61499c 0 180deg,#8c315f 0 240deg,#13616d 0 300deg,#86510d 0)">
+    <div style="position:relative;width:min(62vw,48dvh,220px);aspect-ratio:1;margin:0 auto 12px;border-radius:50%;background:conic-gradient(from ${-slice / 2}deg,${segments})">
       ${multipliers.map((value, i) => {
-        const angle = i * Math.PI / 3;
+        const angle = i * slice * Math.PI / 180;
         return `<span style="position:absolute;top:${50-34*Math.cos(angle)}%;left:${50+34*Math.sin(angle)}%;transform:translate(-50%,-50%)">${value}×</span>`;
       }).join("")}
     </div>
-    <output aria-live="polite">25 Renown jackpot · 2.0% chance</output>
+    <output aria-live="polite">50 Renown · 1.0% chance<br>25 Renown · 2.0% chance</output>
     <button style="display:block;margin:12px auto 0">Spin</button>`;
   running = false;
   danceButton.hidden = true;
@@ -1658,10 +1661,11 @@ function openRenownWheel() {
     spun = true;
     button.disabled = true;
     dialog.querySelector("output").textContent = "Spinning…";
-    const index = Math.random() < 0.02 ? 5 : Math.floor(Math.random() * 5);
+    const roll = Math.random();
+    const index = roll < 0.01 ? 6 : roll < 0.03 ? 5 : Math.floor(Math.random() * 5);
     const multiplier = multipliers[index];
     victory(multiplier);
-    const turn = `rotate(${1440 - index * 60}deg)`;
+    const turn = `rotate(${1440 - index * slice}deg)`;
     const reveal = () => {
       dialog.querySelector("output").textContent = `${multiplier}× · +${5 * multiplier} Renown`;
       button.textContent = "Results";
