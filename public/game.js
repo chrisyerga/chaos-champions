@@ -2606,7 +2606,9 @@ function tick(dt, elapsed = dt) {
   }
   if (hero.hp <= 0)
     finish(
-      mode === "fight" ? "Defeated" : "Wave " + wave + "<br>" + kills + " KOs",
+      mode === "fight"
+        ? "Defeated"
+        : `<span style="display:block;font-size:min(14vw,11vh,110px);white-space:nowrap">GAME OVER</span><small style="margin-top:20px;text-shadow:none;-webkit-text-stroke:0">Wave ${wave}</small>`,
     );
   else if (mode === "survive" && !breakLeft && !enemies.length) openStore();
   else if (mode === "fight" && !enemies.length) {
