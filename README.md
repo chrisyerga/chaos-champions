@@ -1,6 +1,6 @@
 # Chaos Champions
 
-**Made by Dallas, age 14.** A single-player browser game about superpowered duels and endless waves of zombies.
+**Made by Dallas.** A single-player browser game about superpowered duels and endless waves of zombies.
 
 [**▶ Play Chaos Champions**](https://lindale.tech/chaos-champions/) · Play on a phone or computer, no download needed.
 
