@@ -1234,6 +1234,74 @@ function equipSkin(id, i) {
   updateWallet();
   if ($("powerShop")) $("powerShop").textContent = "★ " + balance() + " · Shop";
 }
+function shopPortrait(canvas, i) {
+  const previous = c;
+  c = canvas.getContext("2d");
+  c.save();
+  try {
+    c.translate(78,90);
+    c.scale(2.1,2.1);
+    if (i === david) shepherd(0,0,1,1,colors[i],false);
+    else if (i === moses) drawMoses(0,0,1,false,0);
+    else {
+      fighter(0,0,1,skins[outfits[i]][2] || colors[i],false,1,i===7);
+      skinMark(outfits[i]);
+    }
+  } finally {
+    c.restore();
+    c = previous;
+  }
+}
+function shopItem(i) {
+  if (i === david) return slings[equippedSling][0];
+  if (i === moses) return staffs[equippedStaff][0];
+  return skins[outfits[i]][0];
+}
+function showShopHeroes(mine, selected) {
+  wardrobe.innerHTML = `<style>
+    #roster, #roster * {touch-action:pan-y}
+    #roster {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px;padding:6px 0 10px}
+    #roster button {position:relative;text-align:left;overflow:hidden;padding:6px 3px 7px;
+      border:1px solid var(--hero);background:radial-gradient(ellipse at 18% 40%,var(--glow),transparent 62%),linear-gradient(120deg,#322952,#19162f)}
+    #roster button[aria-pressed=true] {outline:2px solid #ffda42;outline-offset:1px}
+    #roster canvas {width:45%;display:block;margin:auto}
+    #roster strong {display:block;text-align:center;color:var(--hero);font:normal 20px Bang,Impact,sans-serif}
+    #roster small {font:600 11px system-ui;color:#ded9fa;text-align:center}
+    #roster em {position:absolute;left:6px;top:5px;font:bold 10px system-ui;color:white;letter-spacing:0}
+    #roster b {position:absolute;right:6px;top:3px;color:#ffda42;font: bold 18px system-ui}
+    @media (orientation:landscape) and (max-height:500px) {
+      #roster {grid-template-columns:repeat(5,minmax(0,1fr))}
+      #roster canvas {width:75%}
+      #roster strong {font-size:17px}
+    }
+  </style>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 0 10px">
+    <span style="color:#ffdc35;font-size:24px">Choose a hero</span>
+    <button id="backToShop">Back</button>
+  </div>
+  <small style="margin-bottom:8px">Current equipment · ★ ${balance()} Renown</small>
+  <div id="roster"></div>`;
+  function returnToShop(i) {
+    showSkins(mine,i);
+    wardrobe.scrollTop = 0;
+    $("skinHero").focus({preventScroll:true});
+  }
+  $("backToShop").onclick = () => returnToShop(selected);
+  names.slice(0,custom).forEach((name,i) => {
+    const card = document.createElement("button");
+    card.style.setProperty("--hero",colors[i]);
+    card.style.setProperty("--glow",colors[i]+"66");
+    card.setAttribute("aria-pressed",String(i===selected));
+    card.innerHTML = `<em>Lv ${level(i)}</em>${i===selected ? '<b>✓</b>' : ''}
+      <canvas width="150" height="140" aria-hidden="true"></canvas>
+      <strong>${name}</strong><small>${shopItem(i)}</small>`;
+    card.onclick = () => returnToShop(i);
+    $("roster").append(card);
+    shopPortrait(card.querySelector("canvas"),i);
+  });
+  wardrobe.scrollTop = 0;
+  $("backToShop").focus({preventScroll:true});
+}
 function showSkins(mine = false, i = power) {
   if (i === custom) i = 0;
   const staff = i === moses, sling = i === david;
@@ -1244,12 +1312,15 @@ function showSkins(mine = false, i = power) {
       <button id="exitSkins">Close</button>
     </div>
     <small style="margin:8px">Earn 5 Renown per win. Spending keeps your damage bonus.</small>
-    <select id="skinHero" aria-label="Hero" style="font:bold 16px system-ui;padding:9px;background:#323058;color:white;border-radius:10px;margin:4px">
-      ${names.slice(0,custom).map((name,j) => `<option value="${j}" ${i === j ? "selected" : ""}>${name}</option>`).join("")}
-    </select>
+    <button id="skinHero" style="display:flex;align-items:center;gap:8px;width:100%;margin:10px 0 14px;padding:3px 10px;text-align:left;border-color:${colors[i]};background:linear-gradient(115deg,${colors[i]}55,#241e42 65%)">
+      <canvas id="shopPortrait" width="150" height="140" style="width:60px" aria-hidden="true"></canvas>
+      <span style="flex:1;color:${colors[i]}">${names[i]}<small>Lv ${level(i)} · ${shopItem(i)}</small></span>
+      <span style="font:bold 13px system-ui;color:#ffdc35">Change ›</span>
+    </button>
     <button id="browseSkins">Shop</button> <button id="mySkins">My ${staff ? "staffs" : sling ? "slingshots" : "skins"} (${unlocked.filter(id => available(id,i)).length})</button>
     <div id="skinGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0 6px"></div>`;
-  $("skinHero").onchange = e => showSkins(mine, Number(e.target.value));
+  shopPortrait($("shopPortrait"),i);
+  $("skinHero").onclick = () => showShopHeroes(mine,i);
   $("exitSkins").onclick = () => wardrobe.close();
   $("browseSkins").onclick = () => showSkins(false, i);
   $("mySkins").onclick = () => showSkins(true, i);
