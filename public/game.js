@@ -49,6 +49,135 @@ try { creation = JSON.parse(localStorage.chaosHero || "null"); } catch {}
 names.push(creation?.alias || "");
 moves.push(creation?.ability || "");
 colors.push(creation?.suit || "#a464ff");
+// Expansion progress uses separate keys so older fighter IDs stay stable.
+const samson = names.length, noah = samson+1, giant = noah+1;
+names.push("Samson","Noah","Goliath");
+moves.push("Quake","Flood + animals","Giant smash");
+colors.push("#ffb563","#78ffcc","#e4a656");
+const roster = names.map((_,i)=>i).filter(i=>i!==custom);
+const extra = {hits:0,best:0,cups:0,bonus:0,claimed:[],designs:[],slot:0,gear:[],pet:0,camo:0,aura:0};
+try { Object.assign(extra,JSON.parse(localStorage.chaosExtra || "{}")); } catch {}
+if(creation) extra.designs[extra.slot]=creation;
+function saveExtra(){
+  try { localStorage.chaosExtra=JSON.stringify(extra); } catch {}
+}
+function unlockedHero(i){return i!==giant || extra.hits>=10}
+let cup=null, finale=null, miracle=null;
+function beginCup(){
+  const pool=roster.filter(i=>i!==power);
+  cup=[];
+  while(cup.length<10) cup.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  play("fight",true);
+}
+function victory(){
+  renown[power]+=5;
+  wins[power]++;
+  if(cup) cup.shift();
+  const champion=cup && !cup.length;
+  if(champion){extra.cups++;extra.bonus+=100;saveExtra()}
+  saveProgress();
+  updateWallet();
+  finish(champion?"Champion!<br><small>+100 Renown bonus · +5 for the win</small>":
+    "Victory!<br><small>+5 Renown · +1% damage · "+(cup ? (10-cup.length)+"/10 wins" : balance()+" available")+"</small>");
+  if(cup && cup.length){
+    $("again").textContent="Next · "+names[cup[0]];
+    $("again").onclick=()=>play("fight",true);
+  } else cup=null;
+}
+function newSpecial(caster,target){
+  const i=caster.i;
+  miracle={i,target,start:time};
+  caster.superAt=time+30;
+  caster.cd=1.3;
+  if(caster===hero) yaw=angle(hero,target);
+  if(i===noah) target.freeze=1.6;
+  hit(target,target.max*(i===samson?0.48:i===noah?0.39:0.42),caster);
+  ring(target,170,colors[i]);
+}
+function beast(x,y,s,coat,angry=false){
+  c.save();c.translate(x,y);c.scale(s,s);
+  for(const d of [-1,1]){
+    oval(7*d,9+Math.sin(time*15)*d*3,4,6,coat);
+    shape(coat,d*4,-9,d*13,-17,d*12,-2);
+  }
+  oval(0,3,14,9,coat);
+  oval(0,-4,11,10,coat);
+  for(const d of [-1,1]) oval(5*d,-5,2,2,angry?"#ff3421":"#fff");
+  oval(0,1,4,3,"#14112b");c.restore();
+}
+function miracleArt(){
+  if(!miracle)return;
+  const t=(time-miracle.start)/1.25;
+  if(t>=1){miracle=null;return}
+  const p=project(miracle.target,12);
+  if(!p)return;
+  c.save();c.globalAlpha=Math.min(1,(1-t)*4);
+  if(miracle.i===noah){
+    for(let n=0;n<3;n++){
+      const y=H-(H-p.y+70)*Math.min(1,t*2)+n*42;
+      c.fillStyle=["#98ffff","#1fb1dc","#1566b5"][n];
+      for(let x=0;x<W;x+=6)c.fillRect(x,y+Math.sin(x/27+time*9)*9,7,H);
+    }
+    for(let j=-3;j<=3;j++)beast(p.x+j*42,H-(H-p.y+20)*t+Math.sin(time*11+j)*10,1.6,["#c88742","#e5d4af","#78554d"][Math.abs(j)%3]);
+  }else{
+    for(let j=0;j<14;j++){
+      const a=j*Math.PI/7,r=Math.min(W,H)*t;
+      c.strokeStyle=colors[miracle.i];c.lineWidth=5;c.beginPath();c.moveTo(p.x,p.y);
+      for(let k=1;k<6;k++)c.lineTo(p.x+Math.cos(a)*r*k/5+Math.sin(j+k)*9,p.y+Math.sin(a)*r*k/9);
+      c.stroke();oval(p.x+Math.cos(a)*r,p.y+Math.sin(a)*r/2-90*Math.sin(Math.PI*t),9,7,"#765645");
+    }
+  }
+  c.restore();
+}
+function finisher(t){
+  const f=finale, p=project(f.target,30)||{x:W/2,y:H/2},col=colors[power];
+  const r=Math.min(W,H)*0.19;
+  c.save();
+  c.translate(p.x,p.y);
+  c.scale(r/80,r/80);
+  c.globalAlpha=Math.sin(Math.PI*t);
+  c.lineWidth=5;c.strokeStyle=col;
+  if(power===david){
+    oval(-170+340*t,0,24,20,"#ac927c");
+    shape("#ffec8a",-202+340*t,-6,-290+340*t,1,-203+340*t,7);
+  }else if(power===noah||power===moses){
+    for(const d of [-1,1])oval(d*(1-t)*150,40,80,100*t,"#38bdf8");
+    if(power===noah)beast(0,40-95*t,2,"#ffa558");
+  }else if(power===samson||power===giant||power===4){
+    for(let n=1;n<4;n++)oval(0,20,90*t*n/3,24*t*n/3,col);
+  }else if(power===2||power===6){
+    for(let d=-1;d<=1;d++)shape(col,d*60,-180,d*40+25,-180,d*40,-97,d*40+30,-97,0,15,d*40-12,-73,d*40-32,-73);
+  }else if(power===1||power===5){
+    for(let j=-3;j<=3;j++)shape(col,j*24-12,60,j*24,60-145*t+Math.abs(j)*19,j*24+12,60);
+  }else{
+    for(const d of [-1,1])shape(col,0,5,d*125*t,-95,d*96*t,-20,d*100*t,6,d*52*t,23);
+  }
+  c.restore();
+  c.save();c.translate(p.x,p.y);c.globalAlpha=1-t;
+  for(let i=0;i<9+power;i++){
+    const a=i*6.28/(9+power)+t*(power%5-2),r=t*Math.min(W,H)*0.52;
+    c.save();c.rotate(a);
+    if(power%3===0)shape(col,r/3,-3,r,0,r/3,6);
+    else if(power%3===1)oval(r,0,5+power,7,col);
+    else shape(col,r,-6,r+12,0,r,6,r-12,0);
+    c.restore();
+  }
+  c.restore();
+  label(moves[power]+"!",W/2,H*.35,Math.min(52,W/10),col,W*.9);
+}
+function heroTrim(i){
+  if(i===samson){
+    for(const d of [-1,1]){
+      for(let j=0;j<4;j++)oval(d*15,-18+j*6,5,6,"#653120");
+      oval(d*20,5,8,8,"#dd8e51");
+    }
+    shape("#c34221",-16,-18,16,-18,16,-14,-16,-14);
+  }else{
+    shape("#efe0bc",-19,-15,-10,-31,7,-32,19,-15);
+    shape("#fff5db",-13,-4,12,-4,6,8,0,16,-9,6);
+  }
+}
+
 const zones = [
   {
     name: "Abandoned City",
@@ -115,6 +244,98 @@ const zones = [
     ammo: [12, 25, 20, 5],
   },
 ];
+zones.push({name:"Blackgate Prison",gear:["Carbine","Scattergun","Grenadier","Baton"],tip:"Use the two tunnel entrances to cross the yard",sky:["#131529","#725367","#ff9942"],accent:"#ffb964",pins:[[100,0],[320,0],[540,0],[0,360]],damage:[25,20,23,155,56],rate:[.46,.17,.62,1.1,.38],ammo:[12,30,8,4]});
+let perks={},tunnel=null;
+const machines=[
+  ["Mystery Box",950,100,630,"box"],
+  ["Speed",1500,110,275,"speed"],
+  ["Double damage",2000,505,275,"double"],
+  ["150 HP",1500,510,600,"health"],
+  ["Extra life",3000,315,185,"life"]
+];
+const machineButton=document.createElement("button");
+machineButton.hidden=true;
+machineButton.style.cssText="position:fixed;top:112px;left:50%;transform:translateX(-50%);width:min(235px,65vw);background:#342252;color:#ffde72;font-size:16px;min-height:46px";
+document.body.append(machineButton);
+function nearbyMachine(){
+  return machines.find(([, ,x,y])=>Math.hypot(hero.x-x,hero.y-y)<74);
+}
+machineButton.onclick=()=>{
+  if(!running||mode!=="survive"||tunnel)return;
+  const station=nearbyMachine();
+  if(!station)return;
+  const [name,cost,,,key]=station;
+  if(credits<cost||perks[key])return;
+  credits-=cost; sound.play("purchase");
+  notice=name+" active";until=time+3;
+  if(key==="box"){
+    let choices=[1,2,3,4].filter(i=>!owned[i]);
+    if(!choices.length)choices=[1,2,3].filter(i=>i!==weapon);
+    const i=choices[Math.floor(Math.random()*choices.length)];
+    owned[i]=true;
+    if(i<4){rounds[i]=capacity[i];reserve[i]+=capacity[i]}
+    loading=0;equip(i);notice="Mystery Box · "+weapons[i];
+  }else{
+    perks[key]=true;
+    if(key==="health"){hero.max=150;hero.hp+=50}
+  }
+  updateMachines();
+};
+function updateMachines(){
+  const station=running&&mode==="survive"&&!tunnel&&nearbyMachine();
+  machineButton.hidden=!station;
+  if(!station)return;
+  const [name,cost,,,key]=station;
+  machineButton.disabled=!!perks[key]||credits<cost;
+  const text=name+(perks[key]?" ✓":" · "+cost+" cr");
+  if(machineButton.textContent!==text)machineButton.textContent=text;
+}
+const portals=[{x:56,y:112},{x:582,y:690}];
+function stations(){
+  updateMachines();
+  for(const [name,cost,x,y,key] of machines){
+    const p=project({x,y},25);if(!p)continue;
+    const s=Math.min(1.6,Math.max(.48,p.k*.72));
+    c.save();c.translate(p.x,p.y);c.scale(s,s);
+    const col=perks[key]?"#86ffab":"#ffcf57";
+    c.fillStyle="#251839";c.fillRect(-39,-35,78,70);
+    c.strokeStyle=col;c.lineWidth=2;c.strokeRect(-39,-35,78,70);
+    label({box:"?",speed:"»",double:"×2",health:"+",life:"♥"}[key],0,-9,27,col);
+    label(name,0,11,14,"white",74);label(perks[key]?"Active":cost+" cr",0,28,13,col);
+    c.restore();
+  }
+  if(zone===4)for(const entry of portals){
+    const p=project(entry,5);if(!p)continue;
+    oval(p.x,p.y,40*p.k,16*p.k,"#121124");
+    label("↓ Tunnel",p.x,p.y,16,"#ffde8a");
+  }
+}
+function travel(dt){
+  if(tunnel){
+    tunnel.t+=dt;
+    if(tunnel.t>=1.8){
+      Object.assign(hero,portals[1-tunnel.side]);
+      hero.y+=tunnel.side?55:-55;
+      tunnel=null;
+    }
+    return true;
+  }
+  if(zone===4 && mode==="survive"){
+    const side=portals.findIndex(p=>dist(hero,p)<32);
+    if(side>=0){tunnel={t:0,side};machineButton.hidden=true;return true}
+  }
+  return false;
+}
+function tunnelView(){
+  c.fillStyle="#120f20";c.fillRect(0,0,W,H);
+  for(let i=0;i<12;i++){
+    const k=((i+tunnel.t*6)%12)/12;
+    c.strokeStyle=i%3?"#574957":"#ffb258";c.lineWidth=2+k*5;
+    c.strokeRect(W*(.5-k*k),H*(.5-k*k),W*k*k*2,H*k*k*2);
+  }
+  label("Underground passage",W/2,H*.52,23,"#ffda68");
+}
+
 let zone = 0,
   weapons,
   capacity;
@@ -123,7 +344,7 @@ let survivalLook = { fighterId: 0, skin: 0 };
 function survivalLooks() {
   const choices = [];
   names.forEach((name, fighterId) => {
-    if (fighterId === custom) return;
+    if (fighterId >= custom) return;
     if ([david, moses].includes(fighterId)) {
       choices.push({ fighterId, skin: 0, label: name });
       return;
@@ -855,7 +1076,7 @@ function skinMark(id) {
   }
 }
 function balance() {
-  return renown.reduce((sum, n) => sum + n, 0) - spent - skinCost - staffCost;
+  return renown.reduce((sum, n) => sum + n, 0) + extra.bonus - spent - skinCost - staffCost;
 }
 const shopButton = document.createElement("button");
 const titleGroup = document.createElement("div");
@@ -1042,7 +1263,7 @@ const sound = (() => {
   return { play, tick };
 })();
 
-buildButton.onclick = openBuilder;
+buildButton.onclick = () => creation || extra.designs.some(Boolean) ? slots() : openBuilder();
 function costume(design, back) {
   const accent = design.energy;
   if (design.gear === "Wings") {
@@ -1126,9 +1347,9 @@ function unleash(target, skill) {
   }
   ring(target,100,color);
 }
-function openBuilder() {
+function openBuilder(newSlot = null) {
   const initial = { style:"Classic", specialty:"Combo ×3", alias:"Nova", ability:"Cosmic Rush", suit:"#a464ff",
-    energy:"#5cffe0", gear:"Wings", attack:"Bolt", effect:"Freeze", ...creation };
+    energy:"#5cffe0", gear:"Wings", attack:"Bolt", effect:"Freeze", ...(typeof newSlot === "number" ? {} : creation) };
   builder.innerHTML = `<style>
     #builder * {touch-action:pan-y}
     #builder form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -1151,7 +1372,7 @@ function openBuilder() {
     <label>Specialty<select name="specialty">${Object.keys(specialties).map(key => `<option>${key}</option>`).join("")}</select></label>
     <output style="align-self:center;font:14px system-ui"></output>
     <button type="button">Cancel</button><button style="background:#ffdc35;color:#211634">Save & play</button>
-    <button type="button" id="deleteHero" style="grid-column:1/-1;color:#ffacac;border-color:#df6679" ${creation ? "" : "hidden"}>Delete Hero</button>
+    <button type="button" id="deleteHero" style="grid-column:1/-1;color:#ffacac;border-color:#df6679" ${creation && typeof newSlot !== "number" ? "" : "hidden"}>Delete Hero</button>
   </form>`;
   const form = builder.querySelector("form");
   for (const key of Object.keys(initial)) form.elements.namedItem(key).value = initial[key];
@@ -1184,7 +1405,7 @@ function openBuilder() {
     if (!creation) return;
     try { localStorage.removeItem("chaosHero"); }
     catch { status.textContent = "Could not delete on this device."; return; }
-    creation = null;
+    creation = null;saveSlot();
     names[custom] = moves[custom] = "";
     colors[custom] = "#a464ff";
     if (power === custom) power = 0;
@@ -1202,7 +1423,8 @@ function openBuilder() {
     }
     try { localStorage.chaosHero = JSON.stringify(d); }
     catch { status.textContent = "Could not save on this device."; return; }
-    creation = d;
+    if(typeof newSlot==="number")extra.slot=newSlot;
+    creation = d;saveSlot();
     names[custom] = d.alias;
     moves[custom] = d.ability;
     colors[custom] = d.suit;
@@ -1214,6 +1436,127 @@ function openBuilder() {
   builder.showModal();
 }
 
+const hub=document.createElement("dialog");
+hub.style.cssText=wardrobe.style.cssText+";max-height:88dvh;overflow:auto";
+document.body.append(hub);
+let hubVersion=0;
+function hubPage(title){
+  hubVersion++;
+  hub.innerHTML=`<style>dialog.extra *{touch-action:pan-y}dialog.extra button{font-size:17px;margin:5px;padding:10px}dialog.extra p{font:15px system-ui;letter-spacing:0}dialog.extra input{font:18px system-ui;user-select:text;-webkit-user-select:text;max-width:95%}</style><div style="color:#ffda55">${title}</div>`;
+  hub.className="extra";
+  hub.scrollTop=0;
+  if(!hub.open)hub.showModal();
+  hubAction("Close",()=>hub.close());
+}
+function hubAction(text,fn,container=hub){
+  const b=document.createElement("button");b.textContent=text;b.onclick=fn;container.append(b);return b;
+}
+function note(text){
+  const p=document.createElement("p");p.textContent=text;hub.append(p);return p;
+}
+function saveSlot(){
+  extra.designs[extra.slot]=creation;
+  saveExtra();
+}
+function slots(){
+  hubPage("My heroes");
+  note("Five designs share your custom hero’s training and rewards.");
+  for(let i=0;i<5;i++){
+    const design=extra.designs[i];
+    hubAction((i+1)+" · "+(design?.alias||"New hero"),()=>{
+      if(!design){hub.close();openBuilder(i);return}
+      saveSlot();extra.slot=i;creation=design;
+      names[custom]=creation?.alias||"";
+      moves[custom]=creation?.ability||"";
+      colors[custom]=creation?.suit||"#a464ff";
+      try{localStorage.chaosHero=JSON.stringify(creation)}catch{}
+      saveExtra();hub.close();
+      power=custom;start(false);
+    });
+  }
+  if(creation)hubAction("Edit "+creation.alias,()=>{hub.close();openBuilder()});
+}
+function rewards(){
+  hubPage("Rewards · ★ "+balance());
+  const day=new Date().toISOString().slice(0,10);
+  const claim=(title,amount,done,eligible,apply)=>{
+    const b=hubAction(title+(done?" ✓":" · +"+amount+" Renown"),()=>{
+      if(b.disabled)return;
+      b.disabled=true;apply();extra.bonus+=amount;saveExtra();updateWallet();sound.play("purchase");rewards();
+    });
+    b.disabled=done||!eligible;
+  };
+  claim("Daily gift",10,extra.day===day,true,()=>extra.day=day);
+  const total=wins.reduce((a,b)=>a+b,0);
+  for(const [key,title,amount,ok] of [
+    ["first","Win a fight",5,total>0],["giant","Train 10 hits",15,unlockedHero(giant)],
+    ["dogs","Reach wave 5",20,extra.best>=5],["boss","Reach wave 10",30,extra.best>=10],
+    ["cup","Win a tournament",40,extra.cups>0]]){
+    claim(title,amount,extra.claimed.includes(key),ok,()=>extra.claimed.push(key));
+  }
+  note("Best wave "+extra.best+" · "+extra.cups+" tournament wins");
+}
+const cosmeticOptions={
+  aura:["Classic","Aurora","Solar Flare","Rebirth Gold"],
+  camo:["Standard","Tiger","Arctic","Toxic"],
+  pet:["None","Fox","Wolf","Lion"]
+};
+function vault(){
+  hubPage("Collection · ★ "+balance());
+  for(const [key,items] of Object.entries(cosmeticOptions)){
+    note({aura:"Animated legendary skins",camo:"Survival weapon camouflage",pet:"Companions"}[key]);
+    items.forEach((name,i)=>{
+      const id=key+i, gold=id==="aura3", price=key==="aura"?50:20;
+      const owned=!i||extra.gear.includes(id)||gold;
+      const locked=gold&&!rebirths.some(n=>n>=5);
+      const b=hubAction(name+(locked?" · 5 rebirths":extra[key]===i?" ✓":owned?" · Equip":" · ★ "+price),()=>{
+        if(!owned){
+          if(balance()<price||extra.gear.includes(id))return;
+          extra.bonus-=price;extra.gear.push(id);sound.play("purchase");
+        }
+        extra[key]=i;saveExtra();updateWallet();vault();
+      });
+      b.disabled=locked||(!owned&&balance()<price)||extra[key]===i;
+      if(extra[key]===i)b.style.color="#ffdc35";
+    });
+  }
+  note("Legendaries and pets appear in third person. Gold unlocks when one hero reaches five rebirths.");
+}
+function extras(){
+  hubPage("Champions club");
+  hubAction("Daily & achievements",rewards);
+  hubAction("Legendary skins, pets & camo",vault);
+  hubAction("My custom heroes",slots);
+  hubAction("Battle a friend",friends);
+  hubAction("Worldwide rankings",rankings);
+  note("Pick a fighter to enter the 10-fight tournament. Land 10 training hits to unlock Goliath.");
+}
+function decorations(){
+  if(!thirdPerson)return;
+  const p=project(hero,0);if(!p)return;
+  const s=Math.min(p.k,W/110,H/238);
+  if(extra.pet)beast(p.x-34*s,p.y-8*s+Math.sin(time*9)*3,s*.7,["","#f68a38","#a5b0ce","#e1b043"][extra.pet]);
+  if(extra.aura){
+    c.save();c.translate(p.x,p.y-25*s);c.scale(s,s);
+    const color=["","#63ffe3","#ff633a","#ffda45"][extra.aura];
+    c.globalAlpha=.85;
+    for(const side of [-1,1]){
+      const tip=22+3*Math.sin(time*5);
+      if(extra.aura===1)shape(color,side*10,-10,side*tip,-19,side*31,-10,side*19,-4,side*9,-5);
+      else if(extra.aura===2)shape(color,side*8,-5,side*19,-21,side*18,-12,side*30,-tip,side*20,0);
+      else shape(color,side*10,-6,side*16,-14,side*tip,-9,side*24,3,side*14,0);
+    }
+    for(let i=0;i<14;i++){
+      const t=time*2+i*Math.PI/7;
+      oval(27*Math.cos(t),32*Math.sin(t),1.4,2.6,color);
+    }
+    shape(color,-15,-6,0,2,15,-6,9,14,0,20,-9,14);
+    shape("#fff3ad",0,2,4,8,0,14,-4,8);
+    c.restore();
+  }
+}
+
+hubAction("Club ★",extras,menuActions);
 function equipSkin(id, i) {
   if (!available(id, i)) return;
   const staff = i === moses, sling = i === david;
@@ -1246,6 +1589,7 @@ function shopPortrait(canvas, i) {
     else {
       fighter(0,0,1,skins[outfits[i]][2] || colors[i],false,1,i===7);
       skinMark(outfits[i]);
+      if(i===samson||i===noah)heroTrim(i);
     }
   } finally {
     c.restore();
@@ -1287,7 +1631,8 @@ function showShopHeroes(mine, selected) {
     $("skinHero").focus({preventScroll:true});
   }
   $("backToShop").onclick = () => returnToShop(selected);
-  names.slice(0,custom).forEach((name,i) => {
+  roster.filter(unlockedHero).forEach(i => {
+    const name=names[i];
     const card = document.createElement("button");
     card.style.setProperty("--hero",colors[i]);
     card.style.setProperty("--glow",colors[i]+"66");
@@ -1311,7 +1656,7 @@ function showSkins(mine = false, i = power) {
       <span style="color:#ffdc35">★ ${balance()} Renown</span>
       <button id="exitSkins">Close</button>
     </div>
-    <small style="margin:8px">Earn 5 Renown per win. Spending keeps your damage bonus.</small>
+    <button id="collection" style="margin:8px;font-size:16px;color:#88ffde">Legendary skins · Camo · Pets</button>
     <button id="skinHero" style="display:flex;align-items:center;gap:8px;width:100%;margin:10px 0 14px;padding:3px 10px;text-align:left;border-color:${colors[i]};background:linear-gradient(115deg,${colors[i]}55,#241e42 65%)">
       <canvas id="shopPortrait" width="150" height="140" style="width:60px" aria-hidden="true"></canvas>
       <span style="flex:1;color:${colors[i]}">${names[i]}<small>Lv ${level(i)} · ${shopItem(i)}</small></span>
@@ -1321,6 +1666,7 @@ function showSkins(mine = false, i = power) {
     <div id="skinGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0 6px"></div>`;
   shopPortrait($("shopPortrait"),i);
   $("skinHero").onclick = () => showShopHeroes(mine,i);
+  $("collection").onclick=()=>{wardrobe.close();vault()};
   $("exitSkins").onclick = () => wardrobe.close();
   $("browseSkins").onclick = () => showSkins(false, i);
   $("mySkins").onclick = () => showSkins(true, i);
@@ -1385,14 +1731,20 @@ function start(survival) {
     b.style.overflowWrap = "anywhere";
     if (i === custom) b.style.gridColumn = "1 / -1";
     b.onclick = () => choose(i);
+    if(!unlockedHero(i)){
+      b.disabled=true;
+      description.textContent="Train "+(10-extra.hits)+" more hits to unlock";
+    }
+    b.fighterIndex=i;
     b.style.touchAction = "pan-y";
     $("powers").append(b);
   });
   const edit = document.createElement("button");
   edit.textContent = creation ? "Edit hero" : "Build Hero";
-  edit.onclick = openBuilder;
+  edit.onclick = slots;edit.textContent="My heroes";
   edit.style.touchAction = "pan-y";
   $("powers").append(edit);
+  hubAction("Tournament · 100 ★",beginCup,$("powers"));
   choose(power);
 }
 function level(i) {
@@ -1401,7 +1753,7 @@ function level(i) {
 function choose(i) {
   power = i;
   Array.from($("powers").children).forEach(
-    (b, j) => (b.style.borderColor = i === j ? "white" : "transparent"),
+    (b) => (b.style.borderColor = i === b.fighterIndex ? "white" : "transparent"),
   );
   $("info").style.cssText =
     "font: bold 14px system-ui;margin:2vh 0;letter-spacing:0";
@@ -1458,7 +1810,7 @@ function unit(x, y, hp, i) {
 let comboButton, comboLeft, comboHits, nextHit;
 function refreshCombo() {
   const seconds = Math.ceil(comboLeft);
-  const caption = power === custom && creation.specialty && creation.specialty !== "Combo ×3"
+  const caption = power>=samson ? moves[power]+(seconds?" "+seconds+"s":"") : power === custom && creation.specialty && creation.specialty !== "Combo ×3"
     ? creation.specialty + (seconds ? " " + seconds + "s" : "")
     : power === moses ? (seconds ? "Sea " + seconds + "s" : "Sea Strike") : power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
   if (comboButton.textContent !== caption) comboButton.textContent = caption;
@@ -1780,6 +2132,9 @@ function combo() {
     !enemies.length
   )
     return;
+  if(power>=samson){
+    newSpecial(hero,enemies[0]);comboLeft=30;refreshCombo();return;
+  }
   if (power === david || power === moses) {
     if (prayer) return;
     pray(hero, enemies[0]);
@@ -1827,7 +2182,11 @@ cameraButton.onclick = () => {
     localStorage.chaosView = thirdPerson ? "third" : "first";
   } catch {}
 };
-function play(m) {
+function play(m, tournament=false) {
+  if(!tournament)cup=null;
+  finale=miracle=tunnel=null;
+  perks={};
+  machineButton.hidden=true;
   breakLeft = 0;
   skipBreak.hidden = true;
   last = performance.now();
@@ -1851,8 +2210,9 @@ function play(m) {
   yaw = -Math.PI / 2;
   recoil = 0;
   hero = unit(320, 500, 100, m === "survive" ? -1 : power);
-  rival = power === custom ? Math.floor(Math.random() * custom)
-    : (power + 1 + Math.floor(Math.random() * (custom - 1))) % custom;
+  const rivals=roster.filter(i=>i!==power);
+  rival=cup?cup[0]:rivals[Math.floor(Math.random()*rivals.length)];
+  if(m!=="survive"&&power===giant)hero.hp=hero.max=160;
   if (m === "fight") enemies.push(unit(320, 210, 140, rival));
   if (m === "train") enemies.push(unit(320, 300, 1000, -1));
   bar.innerHTML = "";
@@ -1878,7 +2238,7 @@ function play(m) {
     credits = 0;
     upgrades = [0, 0, 0, 0];
     owned = [true, false, false, false, false];
-    notice = "Move to a wall weapon, then tap its button";
+    notice = "Gold machines · Walk close to buy";
     until = 6;
     equip(0);
   }
@@ -1907,7 +2267,7 @@ function refreshStore() {
   $("cleared").textContent = "Wave " + wave + " clear!  •  Shop";
   $("balance").textContent = credits + " credits";
   $("vitals").textContent =
-    Math.ceil(hero.hp) + " / 100 HP   •   " + shield + " / 50 shield";
+    Math.ceil(hero.hp) + " / "+hero.max+" HP   •   " + shield + " / 50 shield";
   $("inventory").textContent =
     "Spare ammo  •  " +
     reserve
@@ -1915,9 +2275,9 @@ function refreshStore() {
       .filter(Boolean)
       .join("   •   ");
   $("ammoDeal").disabled = credits < 100;
-  $("medDeal").disabled = credits < 150 || hero.hp >= 100;
+  $("medDeal").disabled = credits < 150 || hero.hp >= hero.max;
   $("shieldDeal").disabled = credits < 300 || shield > 0;
-  $("medDeal").querySelector("b").textContent = hero.hp >= 100 ? "Full" : "150";
+  $("medDeal").querySelector("b").textContent = hero.hp >= hero.max ? "Full" : "150";
   $("shieldDeal").querySelector("b").textContent =
     shield > 0 ? "Active" : "300";
   $("shieldDeal").querySelector("small").textContent =
@@ -1933,12 +2293,13 @@ function openStore() {
   cameraButton.hidden = true;
   running = false;
   skipBreak.hidden = true;
+  machineButton.hidden = true;
   upgradeButton.hidden = true;
   reloadBtn.hidden = pauseBtn.hidden = bar.hidden = true;
   shots = [];
   effects = [];
   hero.cd = 0;
-  hero.hp = Math.min(100, hero.hp + 15);
+  hero.hp = Math.min(hero.max, hero.hp + 15);
   if (loading) fillMagazine();
   loading = 0;
   refreshStore();
@@ -1958,7 +2319,7 @@ deal("ammoDeal", 100, () =>
     if (owned[i]) reserve[i] += 2 * n;
   }),
 );
-deal("medDeal", 150, () => (hero.hp = Math.min(100, hero.hp + 40)));
+deal("medDeal", 150, () => (hero.hp = Math.min(hero.max, hero.hp + 40)));
 deal("shieldDeal", 300, () => {
   shield = 50;
   brokenAt = null;
@@ -2056,7 +2417,7 @@ function statusBar(survival, training) {
   c.fillStyle = "#38314b";
   c.fillRect(left, 36, width * 0.21, 10);
   c.fillStyle = color;
-  c.fillRect(left, 36, (width * 0.21 * hp) / 100, 10);
+  c.fillRect(left, 36, (width * 0.21 * hp) / hero.max, 10);
   label(hp + " HP", left + width * 0.21 + 28, 47, 16, color);
   const x = left + width * 0.61 + 20;
   if (survival && weapon !== 4) {
@@ -2187,6 +2548,7 @@ function updateShop() {
   });
 }
 function drawShop() {
+  stations();
   drawGunStation();
   updateShop();
   for (let i = 1; i <= 4; i++) {
@@ -2254,6 +2616,7 @@ function finish(title, back = false) {
   cameraButton.hidden = true;
   running = false;
   skipBreak.hidden = true;
+  machineButton.hidden = true;
   upgradeButton.hidden = true;
   pauseBtn.hidden = true;
   bar.innerHTML = "";
@@ -2269,6 +2632,7 @@ function pauseGame() {
   cameraButton.hidden = true;
   running = false;
   skipBreak.hidden = true;
+  machineButton.hidden = true;
   upgradeButton.hidden = true;
   panel.hidden = false;
   $("result").textContent = "Paused";
@@ -2304,6 +2668,7 @@ function hit(a, d, src) {
   if (a === hero && hero.guardUntil > time) return;
   if (mode === "train") {
     if (a === hero) return;
+    if(extra.hits<10){extra.hits++;saveExtra()}
     let old = level(power);
     if (old < maxLevel) {
       levels[power]++;
@@ -2336,6 +2701,15 @@ function special(a, b) {
     col = colors[i],
     t = angle(a, b);
   if (a !== hero) a.cd = 2.1;
+  if(i>=samson){
+    if(i===noah)shots.push({x:a.x,y:a.y,t,src:a,s:500,r:12,d:28*k,col});
+    else{
+      move(a,t,Math.max(0,dist(a,b)-55));
+      hit(b,(i===samson?38:35)*k,a);
+      ring(b,68,col);
+    }
+    return;
+  }
   if (i === custom) {
     const { attack, energy } = creation;
     if (attack === "Fireball") {
@@ -2428,6 +2802,7 @@ function special(a, b) {
   hit(b, [30, 18, 27, 24, 32, 15, 21, 28][i] * k, a);
 }
 function attack() {
+  if(tunnel||finale)return;
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
   let target = enemies[0];
   if (mode === "survive" && weapon !== 4) {
@@ -2466,7 +2841,7 @@ function attack() {
   if (weapon === 4) {
     ring(hero, 95, "#fff");
     for (let e of enemies)
-      if (dist(hero, e) < 105) elementalHit(e, kit.damage[4], hero, zone);
+      if (dist(hero, e) < 105) elementalHit(e, kit.damage[4]*(perks.double?2:1), hero, zone);
     return;
   }
   for (let j of weapon !== 2 || zone === 2
@@ -2482,7 +2857,7 @@ function attack() {
       t: t + j * 0.14,
       s: zone === 2 && weapon === 3 ? 840 : weapon === 3 ? 340 : 560,
       r: weapon === 3 ? 10 : 5,
-      d: kit.damage[weapon] * (1 + upgrades[weapon] * 0.25),
+      d: kit.damage[weapon] * (perks.double?2:1) * (1 + upgrades[weapon] * 0.25),
       element: weapon ? zone : 0,
       src: hero,
       col:
@@ -2493,7 +2868,7 @@ function attack() {
             : weapon === 0
               ? "#fffba1"
               : "cyan",
-      blast: weapon === 3 ? [128, 150, 95, 165][zone] : 0,
+      blast: weapon === 3 ? [128, 150, 95, 165, 135][zone] : 0,
     });
 }
 // Stagger throws across the horde. Lock the landing point before launch.
@@ -2553,6 +2928,12 @@ function acidMarker(target) {
   face("#baff2166", points);
 }
 function tick(dt, elapsed = dt) {
+  if(finale){
+    time+=dt;finale.t+=elapsed;
+    if(finale.t>=0.85){finale=null;victory()}
+    return;
+  }
+  if(travel(dt))return;
   time += dt;
   if (loading > 0) {
     loading = Math.max(0, loading - elapsed);
@@ -2561,6 +2942,7 @@ function tick(dt, elapsed = dt) {
   if (breakLeft) updateBreak(breakLeft - elapsed);
   if (mode === "survive" && !breakLeft && !enemies.length) {
     wave++;
+    if(wave>extra.best){extra.best=wave;saveExtra()}
     nextThrow = time + 0.8;
 
     const bossRound = wave % 10 === 0;
@@ -2579,6 +2961,7 @@ function tick(dt, elapsed = dt) {
         e.x = hero.x < span / 2 ? span - 20 : 20;
         e.y = hero.y < depth / 2 ? depth : 90;
       }
+      if(wave%5===0 && j<2){e.dog=true;e.hp=e.max=Math.ceil(e.hp*.7)}
       enemies.push(e);
     }
   }
@@ -2594,7 +2977,7 @@ function tick(dt, elapsed = dt) {
     move(
       hero,
       yaw + Math.atan2(x, -y),
-      dt * (zone === 2 && onRail(hero) ? 265 : 184),
+      dt * (zone === 2 && onRail(hero) ? 265 : 184) * (perks.speed?1.45:1),
     );
   yaw += dt * 2.8 * (Number(!!keys.arrowright) - Number(!!keys.arrowleft));
   recoil = Math.max(0, recoil - dt);
@@ -2627,10 +3010,11 @@ function tick(dt, elapsed = dt) {
         angle(e, hero),
         dt *
           (zone === 1 && onSnow(e) ? 0.52 : 1) *
-          (fight ? 110 : Math.min(155, 39 + wave * 6)),
+          (fight ? 110 : e.dog ? 195 : Math.min(155, 39 + wave * 6)),
       );
     if (e.cd <= 0 && d < (fight ? 300 : 42)) {
-      if (fight && !prayer && (e.i === david || e.i === moses) && time >= (e.prayReady ?? 2)) pray(e, hero);
+      if(fight && e.i>=samson && time>=(e.superAt??3))newSpecial(e,hero);
+      else if (fight && !prayer && (e.i === david || e.i === moses) && time >= (e.prayReady ?? 2)) pray(e, hero);
       else if (fight) special(e, hero);
       else {
         hit(hero, 8, e);
@@ -2658,6 +3042,7 @@ function tick(dt, elapsed = dt) {
   effects = effects.filter((e) => (e.life -= dt) > 0);
   enemies = enemies.filter((e) => {
     if (e.hp > 0) return true;
+    if(mode==="fight"&&hero.hp>0){finale={target:e,t:0};yaw=angle(hero,e)}
     kills++;
     if (mode === "survive") {
       credits += 100;
@@ -2675,6 +3060,10 @@ function tick(dt, elapsed = dt) {
     }
     hero.inAcid = !breakLeft && inside;
   }
+  if(hero.hp<=0 && perks.life){
+    perks.life=false;hero.hp=hero.max;hero.guardUntil=time+3;
+    notice="Revived · 3s protection";until=time+3;
+  }
   if (hero.hp <= 0)
     finish(
       mode === "fight"
@@ -2682,13 +3071,7 @@ function tick(dt, elapsed = dt) {
         : `<span style="display:block;font-size:min(14vw,11vh,110px);white-space:nowrap">GAME OVER</span><small style="margin-top:20px;text-shadow:none;-webkit-text-stroke:0">Wave ${wave}</small>`,
     );
   else if (mode === "survive" && !breakLeft && !enemies.length) openStore();
-  else if (mode === "fight" && !enemies.length) {
-    renown[power] += 5;
-    wins[power]++;
-    updateWallet();
-    saveProgress();
-    finish("Victory!<br><small>+5 Renown · +1% damage · " + balance() + " available</small>");
-  }
+
 }
 function label(str, x, y, size = 20, col = "white", maxWidth = W) {
   c.fillStyle = col;
@@ -2773,7 +3156,11 @@ function onSnow(a) {
   return Math.abs(a.y - 200) < 50 || Math.abs(a.y - 550) < 50;
 }
 function terrain() {
-  if (zone === 1) {
+  if(zone===4){
+    road("#45414c",0,0,640,720);
+    for(let i=0;i<720;i+=48)road("#292936",0,i,640,2);
+    for(const x of [65,570])road("#b9924b",x,0,4,720);
+  } else if (zone === 1) {
     road("#699cb6", 0, 0, 640, 720);
     for (let y of [150, 500]) {
       road("#e4f6ff", 0, y, 640, 100);
@@ -2858,7 +3245,7 @@ function city() {
       );
     if (!p) continue;
     c.fillStyle = zone
-      ? ["", "#456d89", "#211744", "#234b47"][zone]
+      ? ["", "#456d89", "#211744", "#234b47","#363242"][zone]
       : i % 2
         ? "#774556"
         : "#985569";
@@ -2931,6 +3318,15 @@ function city() {
           ? view(side === 1 ? 640 : 0, u + w / 2)
           : view(u + w / 2, side === 0 ? 0 : 720);
       if (d < -w || Math.abs(l) > w + ((d + w) * W) / (2 * focal)) continue;
+      if(zone===4){
+        wall("#393747",u,0,w,170);
+        for(const z of [10,84]){
+          wall("#110f1b",u+9,z,w-18,56);
+          for(let k=12;k<w-9;k+=10)wall("#787381",u+k,z,3,56);
+          wall("#ffc578",u+32,z+58,28,3);
+        }
+        continue;
+      }
       if (zone === 1) {
         for (let row = 0; row < 1 + (id % 3); row++) {
           wall(
@@ -3001,8 +3397,8 @@ function city() {
     }
   }
   for (let [x, y, text] of [
-    [320, 2, ["EVACUATE", "PIER 07", "EXPRESS", "REACTOR 9"][zone]],
-    [638, 350, ["HOTEL", "DOCKS", "TRACK 2", "DANGER"][zone]],
+    [320, 2, ["EVACUATE", "PIER 07", "EXPRESS", "REACTOR 9","CELL BLOCK"][zone]],
+    [638, 350, ["HOTEL", "DOCKS", "TRACK 2", "DANGER","LOCKDOWN"][zone]],
     [2, 480, "NO ENTRY"],
     [320, 718, "SECTOR 09"],
   ]) {
@@ -3068,6 +3464,17 @@ function hands(survival) {
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
           : look === custom ? creation.energy : colors[power];
+  if(!survival && (power===samson||power===giant)){
+    const tone=power===samson?"#cd814e":"#c98437";
+    for(const d of [-1,1]){
+      c.save();c.scale(d,1);c.translate(85,-52-recoil*270);
+      shape(tone,-24,15,29,-3,110,178,40,188);
+      oval(0,-10,36,39,tone);
+      for(let j=0;j<4;j++)oval(j*15-22,-36,11,15,tone);
+      shape("#ffda72",-22,16,36,4,40,24,-18,36);c.restore();
+    }
+    c.restore();return;
+  }
   if (!survival && power === moses) {
     shape("#215e96",15,-42,59,-65,150,100,63,100);
     drawStaff(42,-62,6,equippedStaff);
@@ -3163,6 +3570,10 @@ function hands(survival) {
       top + 19,
     );
     shape(metal, -w, top, 7, top - 3, 30 + w, -92, 3, -94);
+    if(extra.camo)for(let n=0;n<5;n++){
+      const x=-w+n*7,y=top+n*4;
+      shape(["","#ff9631","#dbffff","#99fc49"][extra.camo],x,y,x+4,y,x+14,y+17,x+6,y+15);
+    }
     shape("#35384a", 3, -94, 30 + w, -92, 29 + w, -48, 3, -52);
     shape(col, 8, -87, 24 + w, -86, 24 + w, -80, 8, -81);
     c.fillStyle = dark;
@@ -3194,6 +3605,10 @@ function hands(survival) {
         top,
       );
   }
+  if(survival && extra.camo && weapon<4){
+    for(let j=0;j<3;j++)shape(["","#ff9631","#dbffff","#99fc49"][extra.camo],
+      8+9*j,-61,14+9*j,-64,22+9*j,-49,16+9*j,-46);
+  }
   c.restore();
 }
 function drawSurvivalWeapon() {
@@ -3201,7 +3616,7 @@ function drawSurvivalWeapon() {
     c.save();
     c.translate(18, 2 + recoil * 29);
     c.rotate(loading ? 0.85 : 0.24);
-    shape("#474459", -4, 3, -5, -16 - weapon * 4, 5, -16 - weapon * 4, 6, 1);
+    shape(["#474459","#ea8a29","#eaffff","#99ea42"][extra.camo], -4, 3, -5, -16 - weapon * 4, 5, -16 - weapon * 4, 6, 1);
     c.fillStyle = ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955"][weapon];
     c.fillRect(-3, -14 - weapon * 4, 7, 3);
     if (recoil > 0) oval(0, -20 - weapon * 4, 4, 7, "#ffdd59");
@@ -3213,9 +3628,10 @@ function drawChampion(survival) {
   const skin = survival ? survivalLook.skin : outfits[power];
   const p = project(hero, 0);
   const s = Math.min(p.k, W / 110, H / 238);
+  if(!survival&&power===giant){drawGoliath(hero,p);return}
   const moving = stick?.dx || stick?.dy || keys.w || keys.a || keys.s || keys.d;
   const stride = moving ? Math.sin(time * 13) * 3 : 0;
-  const tint = hero.freeze > 0 ? "cyan" : skins[skin][2] || (colors[look] || "#36bbff");
+  const tint = hero.freeze > 0 ? "cyan" : extra.aura===3 ? "#ffcf35" : skins[skin][2] || (colors[look] || "#36bbff");
   const dark = skins[skin][3] || "#232039";
   c.save();
   c.translate(p.x, p.y);
@@ -3277,6 +3693,7 @@ function drawChampion(survival) {
     13,
     -15,
   );
+  if(look===samson||look===noah)heroTrim(look);
   if (look === custom) {
     costume(creation,true);
     suitDetails(creation);
@@ -3291,13 +3708,13 @@ function drawChampion(survival) {
 function draw() {
   const selectedView = thirdPerson;
   if (prayer) thirdPerson = true;
-  try { drawScene(); } finally { thirdPerson = selectedView; }
+  try { if(tunnel)tunnelView();else drawScene(); if(finale)finisher(finale.t/.85); } finally { thirdPerson = selectedView; }
 }
 // Goliath's local origin is between his boots.
 function drawGoliath(a, p) {
   const feet = Math.min(H * 0.78, horizon + eyeHeight * p.k);
   const size = Math.min(2.4 * p.k, W / 84, Math.max(1, feet - 110) / 70);
-  const bronze = a.flash > 0 ? "#fff6cc" : a.freeze > 0 ? "#84eaff" : "#bb7135";
+  const bronze = a.flash > 0 ? "#fff6cc" : a.freeze > 0 ? "#84eaff" : a===hero && extra.aura===3 ? "#ffd23d" : "#bb7135";
   const gold = "#ffda79", iron = "#393042", beard = "#422335";
   c.save();
   c.translate(p.x, feet);
@@ -3325,6 +3742,13 @@ function drawGoliath(a, p) {
   shape(bronze,20,-36,24,-28,31,-24,24,-20,20,-12,16,-20,9,-24,16,-28);
   oval(20,-24,4,4,gold);
   c.translate(0, a.flash > 0 ? -2 : Math.sin(time*2)*0.7);
+  if(a===hero){
+    oval(0,-47,14,13,iron);
+    shape(bronze,-16,-40,-15,-58,0,-65,15,-58,16,-40);
+    shape(gold,-16,-44,16,-44,16,-40,-16,-40);
+    shape("#d14438",-4,-59,-6,-67,7,-68,3,-59);
+    c.restore();return;
+  }
   oval(0,-48,14,13,beard);
   oval(0,-49,12,9,"#cf8653");
   shape(beard,-12,-46,0,-43,12,-46,9,-36,0,-31,-9,-36);
@@ -3355,8 +3779,10 @@ function drawScene() {
     }
     let p = project(a, 23);
     if (!p || Math.abs(p.x - W / 2) > W * 0.5 + 40 * p.k) continue;
-    if (training) {
+    if(a.dog){beast(p.x,p.y+12*p.k,Math.min(3,p.k),"#774458",true);continue}
+    if (training || a.i===giant) {
       drawGoliath(a, p);
+      if(!training)label(Math.ceil(a.hp)+" HP",p.x,Math.max(126,p.y-40*p.k),16,"#ffda72");
       continue;
     }
     let s = Math.min(p.k, W / 56, H / 89);
@@ -3404,6 +3830,9 @@ function drawScene() {
       a.i < 0,
       -1,
     );
+    if(a.i===samson||a.i===noah){
+      c.save();c.translate(p.x,thirdPerson?p.y:horizon+15*s);c.scale(s,s);heroTrim(a.i);c.restore();
+    }
     let y = Math.max(74, thirdPerson ? p.y - 41 * s : horizon - 26 * s);
     c.fillStyle = "#241c30";
     c.fillRect(p.x - 25, y, 50, 6);
@@ -3460,16 +3889,21 @@ function drawScene() {
     c.globalAlpha = 1;
   }
   comboArt();
+  decorations();miracleArt();
   if (prayer?.caster.i === moses) seaStrike();
   else if (prayer) divineHand();
   if (!thirdPerson) hands(survival);
   if (hero.guardUntil > time) {
-    c.strokeStyle = creation.energy;
+    c.strokeStyle = mode==="survive"?"#8bffbc":creation.energy;
     c.lineWidth = 10;
     c.strokeRect(5,5,W-10,H-10);
-    label("Shield " + Math.ceil(hero.guardUntil-time) + "s",W/2,131,20,creation.energy);
+    label("Shield " + Math.ceil(hero.guardUntil-time) + "s",W/2,131,20,mode==="survive"?"#8bffbc":creation.energy);
   }
-  if (survival) shopHint();
+  if(survival){
+    shopHint();
+    const badges=[perks.speed?"Speed":"",perks.double?"2×":"",perks.life?"♥ +1":""].filter(Boolean);
+    if(badges.length)label(badges.join(" · "),W/2,174,15,"#bfff88");
+  }
   if (hero.flash > 0) {
     c.fillStyle = survival && shield > 0 ? "#59dfff44" : "#ff292944";
     c.fillRect(0, 0, W, H);
@@ -3565,7 +3999,7 @@ function drawScene() {
   label(
     survival
       ? "Wave " + wave + "   •   " + kills + " KOs  •  " + credits + " credits"
-      : names[power] +
+      : (cup?"Round "+(11-cup.length)+"/10 · ":"")+names[power] +
           "  Lv " +
           level(power) +
           (training ? "  •  Training vs Goliath" : "   vs   " + names[rival]),
@@ -3677,3 +4111,104 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+async function clubRequest(action,fields={}){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),8000);
+  try{
+    const response=await fetch("/chaos-champions/api/club",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...fields}),signal:controller.signal});
+    if(!response.ok)throw Error(response.status===400?"Room unavailable. Check your code.":"Online play is offline.");
+    return await response.json();
+  }finally{clearTimeout(timeout)}
+}
+async function rankings(submit=false){
+  hubPage("Worldwide rankings");
+  const version=hubVersion;
+  note("Your best wave "+extra.best+" · Tournament titles "+extra.cups);
+  note("Share both scores under a random hero name. Scores are self-reported.");
+  hubAction("Post my scores",()=>rankings(true));
+  const status=note("Connecting…");
+  try{
+    const data=await clubRequest(submit?"submit":"scores",{wave:extra.best,cups:extra.cups});
+    if(version!==hubVersion)return;
+    status.textContent=submit?"Scores posted.":"Top 20";
+    for(const key of ["wave","cups"]){
+      note(key==="wave"?"★ Survival waves":"★ Tournaments won");
+      if(!data[key].length)note("No scores yet");
+      data[key].forEach(([name,n,you],i)=>note((i+1)+". "+name+(you?" (you)":"")+" · "+n));
+    }
+  }catch{status.textContent="Rankings offline. Your scores are saved on this device."}
+}
+const duelMoves=["Strike","Block","Break"];
+function friends(){
+  hubPage("Friend battles");
+  note("Strike beats Break. Break beats Block. Block beats Strike. Win four rounds to win the duel.");
+  hubAction("Pass & play",()=>localDuel([100,100],[]));
+  hubAction("Create online room",()=>room("host"));
+  const input=document.createElement("input");
+  input.placeholder="8-character room code";input.maxLength=8;input.setAttribute("aria-label","Room code");hub.append(input);
+  hubAction("Join room",()=>room("join",{code:input.value.trim().toUpperCase()}));
+}
+function duelStatus(hp,last){
+  const canvas=document.createElement("canvas");
+  canvas.width=520;canvas.height=180;
+  canvas.style.cssText="display:block;width:100%;max-height:24dvh;object-fit:contain";
+  hub.append(canvas);
+  const previous=c;
+  c=canvas.getContext("2d");
+  try{
+    for(let j=0;j<2;j++){
+      const x=j?400:120;
+      c.fillStyle="#302c58";c.fillRect(x-92,12,184,12);
+      c.fillStyle=colors[j];c.fillRect(x-92,12,hp[j]*1.84,12);
+      c.globalAlpha=hp[j]?1:.35;
+      fighter(x,124,2.5,colors[j],false,j?-1:1);
+      c.globalAlpha=1;
+    }
+    label("VS",260,105,38,"#ffda49",100);
+  }finally{c=previous}
+  note("P1 · "+hp[0]+" HP   |   P2 · "+hp[1]+" HP");
+  if(last.length)note(duelMoves[last[0]]+" vs "+duelMoves[last[1]]+(last[0]===last[1]?" · Draw":""));
+  if(hp.includes(0)){
+    note("Player "+(hp[0]?1:2)+" wins!");
+    hubAction("Rematch options",friends);
+    return true;
+  }
+  return false;
+}
+function localDuel(hp,last,first=null){
+  hubPage("Pass & play");
+  if(duelStatus(hp,last))return;
+  note("Player "+(first===null?1:2)+" · Pick a secret move");
+  duelMoves.forEach((name,i)=>hubAction(name,()=>{
+    if(first===null){
+      hubPage("Pass to player 2");
+      hubAction("Ready",()=>localDuel(hp,last,i));
+    }else{
+      if(first!==i)hp[(first-i+3)%3===1?1:0]-=25;
+      localDuel(hp,[first,i]);
+    }
+  }));
+}
+async function room(action,fields={}){
+  if(action!=="poll")hubPage("Friend battle");
+  const version=hubVersion;
+  try{
+    const state=await clubRequest(action,fields);
+    if(version!==hubVersion||!hub.open)return;
+    hubPage("Room "+state.code);
+    note("You are player "+(state.seat+1));
+    if(duelStatus(state.hp,state.last))return;
+    if(state.ready&&!state.committed){
+      note("Round "+state.turn+" · Choose your move");
+      duelMoves.forEach((name,move)=>hubAction(name,()=>room("move",{move,turn:state.turn,code:state.code})));
+    }else{
+      note(state.ready?"Waiting for their move…":"Give your friend the room code.");
+      const current=hubVersion;
+      setTimeout(()=>{if(hub.open&&hubVersion===current)room("poll",{code:state.code})},1500);
+    }
+  }catch(e){
+    if(version!==hubVersion)return;
+    note(e.message.startsWith("Room unavailable")?e.message:"Server unavailable. Try pass & play.");
+    hubAction("Back",friends);
+  }
+}
