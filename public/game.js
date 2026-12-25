@@ -838,9 +838,81 @@ function costume(design, back) {
     shape(design.suit,0,0,5,5,0,11,-5,5);
   }
 }
+const specialties = {
+  "Combo ×3": "Use your chosen attack three times.",
+  "Life Drain": "Deal 35 damage and recover up to 30 health.",
+  "Ice Prison": "Deal 25 damage and freeze the rival for 4 seconds.",
+  "Meteor": "Strike from above for 45% of maximum health.",
+  "Force Field": "Block all damage for 5 seconds.",
+  "Supernova": "Deal 55 damage and blast the rival away.",
+};
+const styles = {
+  Classic: null, Knight: "#cad9ff", Phantom: "#46296e", Solar: "#ffbe38",
+  Glacier: "#82f6ff", Inferno: "#ff592e", Circuit: "#50ffc3",
+};
+function suitDetails(d) {
+  const trim = styles[d.style];
+  if (!trim) return;
+  for (const side of [-1,1]) {
+    c.save();
+    c.scale(side,1);
+    switch (d.style) {
+      case "Knight":
+        shape(trim,9,-1,19,-4,24,4,13,7);
+        shape(trim,0,-18,14,-21,16,-16,0,-14);
+        break;
+      case "Phantom":
+        shape(trim,7,-17,22,-26,17,-9,13,-4);
+        shape(trim,8,3,23,18,11,13);
+        break;
+      case "Solar":
+        for (let j=0;j<3;j++) shape(trim,12,-18+j*5,25-j*2,-23+j*6,14,-12+j*5);
+        break;
+      case "Glacier":
+        shape(trim,9,2,18,-12,22,3,16,9);
+        shape("white",14,1,18,-8,17,4);
+        break;
+      case "Inferno":
+        shape(trim,10,3,18,-8,18,-2,26,-16,23,3,14,10);
+        shape("#ffdb46",14,4,21,-3,19,5);
+        break;
+      case "Circuit":
+        shape(trim,5,-16,11,-24,14,-24,9,-16);
+        oval(15,4,5,5,trim);
+        oval(15,4,2,2,d.energy);
+        break;
+    }
+    c.restore();
+  }
+}
+function unleash(target, skill) {
+  const color = creation.energy;
+  yaw = angle(hero,target);
+  if (skill === "Force Field") {
+    hero.guardUntil = time + 5;
+    return;
+  }
+  if (skill === "Meteor") {
+    effects.push({target, meteor:true, col:color, life:0.32});
+    hit(target, target.max * 0.45, hero);
+  } else if (skill === "Ice Prison") {
+    hit(target,25,hero);
+    target.freeze = 4;
+    ring(target,85,"#66eaff");
+  } else if (skill === "Life Drain") {
+    hit(target,35,hero);
+    hero.hp = Math.min(hero.max,hero.hp+30);
+    ring(hero,0,"#86ffad",target);
+  } else {
+    hit(target,55,hero);
+    if (mode !== "train") move(target,yaw,160);
+    ring(target,180,color);
+  }
+  ring(target,100,color);
+}
 function openBuilder() {
-  const initial = creation || { alias:"Nova", ability:"Cosmic Rush", suit:"#a464ff",
-    energy:"#5cffe0", gear:"Wings", attack:"Bolt", effect:"Freeze" };
+  const initial = { style:"Classic", specialty:"Combo ×3", alias:"Nova", ability:"Cosmic Rush", suit:"#a464ff",
+    energy:"#5cffe0", gear:"Wings", attack:"Bolt", effect:"Freeze", ...creation };
   builder.innerHTML = `<style>
     #builder * {touch-action:pan-y}
     #builder form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -856,9 +928,11 @@ function openBuilder() {
     <label>Power name<input name="ability" maxlength="20" required></label>
     <label>Suit<input type="color" name="suit"></label>
     <label>Power color<input type="color" name="energy"></label>
+    <label>Skin<select name="style">${Object.keys(styles).map(key => `<option>${key}</option>`).join("")}</select></label>
     <label>Gear<select name="gear"><option>Wings</option><option>Horns</option><option>Crown</option><option>Halo</option></select></label>
-    <label>Attack<select name="attack"><option>Bolt</option><option>Beam</option><option>Dash</option></select></label>
-    <label>Effect<select name="effect"><option>Freeze</option><option>Burn</option><option>Knockback</option></select></label>
+    <label>Attack<select name="attack"><option>Bolt</option><option>Beam</option><option>Dash</option><option>Fireball</option><option>Lightning</option><option>Gravity Pull</option><option>Warp Strike</option></select></label>
+    <label>Effect<select name="effect"><option>Freeze</option><option>Burn</option><option>Knockback</option><option>Drain</option><option>Disarm</option></select></label>
+    <label>Specialty<select name="specialty">${Object.keys(specialties).map(key => `<option>${key}</option>`).join("")}</select></label>
     <output style="align-self:center;font:14px system-ui"></output>
     <button type="button">Cancel</button><button style="background:#ffdc35;color:#211634">Save & play</button>
     <button type="button" id="deleteHero" style="grid-column:1/-1;color:#ffacac;border-color:#df6679" ${creation ? "" : "hidden"}>Delete Hero</button>
@@ -869,7 +943,7 @@ function openBuilder() {
   const status = form.querySelector("output");
   form.oninput = () => {
     const d = read();
-    status.textContent = d.attack + " + " + d.effect;
+    status.textContent = specialties[d.specialty] + " 30s cooldown.";
     const previous = c;
     c = builder.querySelector("canvas").getContext("2d");
     c.save();
@@ -878,6 +952,7 @@ function openBuilder() {
     c.scale(3,3);
     costume(d,false);
     fighter(0,0,1,d.suit);
+    suitDetails(d);
     skinMark({Horns:2,Crown:3,Halo:4}[d.gear]);
     const y = -6;
     if (d.attack === "Beam") shape(d.energy,20,y-2,98,y-5,98,y+5,20,y+2);
@@ -1095,7 +1170,9 @@ function unit(x, y, hp, i) {
 let comboButton, comboLeft, comboHits, nextHit;
 function refreshCombo() {
   const seconds = Math.ceil(comboLeft);
-  const caption = power === moses ? (seconds ? "Sea " + seconds + "s" : "Sea Strike") : power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
+  const caption = power === custom && creation.specialty && creation.specialty !== "Combo ×3"
+    ? creation.specialty + (seconds ? " " + seconds + "s" : "")
+    : power === moses ? (seconds ? "Sea " + seconds + "s" : "Sea Strike") : power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
   if (comboButton.textContent !== caption) comboButton.textContent = caption;
   comboButton.disabled = seconds > 0;
   comboButton.style.color = seconds ? "#ccc4df" : "#ffdf38";
@@ -1419,6 +1496,12 @@ function combo() {
     if (prayer) return;
     pray(hero, enemies[0]);
     comboLeft = 30;
+    refreshCombo();
+    return;
+  }
+  if (power === custom && creation.specialty && creation.specialty !== "Combo ×3") {
+    comboLeft = 30;
+    unleash(enemies[0],creation.specialty);
     refreshCombo();
     return;
   }
@@ -1842,6 +1925,7 @@ function ring(a, r, col, target) {
   effects.push({ x: a.x, y: a.y, r, col, target, life: 0.32 });
 }
 function hit(a, d, src) {
+  if (a === hero && hero.guardUntil > time) return;
   if (mode === "train") {
     if (a === hero) return;
     let old = level(power);
@@ -1865,6 +1949,8 @@ function hit(a, d, src) {
 function customHit(target, damage, source) {
   const effect = creation.effect;
   elementalHit(target, damage, source, effect === "Freeze" ? 1 : effect === "Burn" ? 3 : 0);
+  if (effect === "Drain") source.hp = Math.min(source.max,source.hp+5);
+  if (effect === "Disarm") target.cd = Math.max(target.cd,1.5);
   if (effect === "Knockback" && mode !== "train")
     move(target, angle(source, target), 85);
 }
@@ -1876,7 +1962,22 @@ function special(a, b) {
   if (a !== hero) a.cd = 2.1;
   if (i === custom) {
     const { attack, energy } = creation;
-    if (attack === "Bolt") {
+    if (attack === "Fireball") {
+      shots.push({x:a.x,y:a.y,t,src:a,s:390,r:16,blast:85,d:36*k,col:energy,custom:true});
+    } else if (attack === "Lightning") {
+      effects.push({target:b, lightning:true, col:energy, life:0.32});
+      customHit(b,25*k,a);
+    } else if (attack === "Gravity Pull") {
+      ring(b,105,energy);
+      if (mode !== "train") move(b,t+Math.PI,Math.max(0,dist(a,b)-65));
+      customHit(b,27*k,a);
+    } else if (attack === "Warp Strike") {
+      ring(a,75,energy);
+      move(a,t,dist(a,b)+48);
+      yaw = angle(a,b);
+      ring(a,75,energy);
+      customHit(b,31*k,a);
+    } else if (attack === "Bolt") {
       shots.push({x:a.x, y:a.y, t, src:a, s:580, r:11, d:30*k, col:energy, custom:true});
     } else {
       if (attack === "Dash") {
@@ -2106,7 +2207,7 @@ function tick(dt, elapsed = dt) {
   if (zone === 3) for (const a of enemies) if (inPool(a)) a.hp -= dt * 38;
   for (let a of [hero, ...enemies]) {
     for (let key of ["cd", "flash", "freeze", "dragon", "poison"]) a[key] -= dt;
-    if (a.poison > 0 && mode !== "train") a.hp -= dt * a.rate;
+    if (a.poison > 0 && mode !== "train" && !(a.guardUntil > time)) a.hp -= dt * a.rate;
     bound(a);
   }
   let x = stick?.dx || +!!keys.d - !!keys.a,
@@ -2577,7 +2678,7 @@ function hands(survival) {
     c.rotate(-tilt * 0.65);
   }
   const dark = skins[outfits[power]][3] || "#181827",
-    metal = "#646577",
+    metal = power === custom ? styles[creation.style] || "#646577" : "#646577",
     col =
       survival && zone && weapon
         ? zones[zone].accent
@@ -2781,6 +2882,7 @@ function drawChampion(survival) {
   );
   if (power === custom) {
     costume(creation,true);
+    suitDetails(creation);
     skinMark({Horns:2,Crown:3,Halo:4}[creation.gear]);
   } else skinMark(outfits[power]);
   shape(dark, -16, -10, 16, -10, 15, -4, -15, -4);
@@ -2946,7 +3048,13 @@ function drawScene() {
     c.strokeStyle = e.col;
     c.lineWidth = 5;
     c.beginPath();
-    if (e.target) {
+    if (e.lightning || e.meteor) {
+      c.moveTo(p.x,0);
+      if (e.lightning) {
+        for (let j=1;j<8;j++) c.lineTo(p.x+(j%2?15:-15),p.y*j/8);
+      } else c.lineWidth = 28;
+      c.lineTo(p.x,p.y);
+    } else if (e.target) {
       c.moveTo(W * 0.54, H * 0.8);
       c.lineTo(p.x, p.y);
     } else
@@ -2958,6 +3066,12 @@ function drawScene() {
   if (prayer?.caster.i === moses) seaStrike();
   else if (prayer) divineHand();
   if (!thirdPerson) hands(survival);
+  if (hero.guardUntil > time) {
+    c.strokeStyle = creation.energy;
+    c.lineWidth = 10;
+    c.strokeRect(5,5,W-10,H-10);
+    label("Shield " + Math.ceil(hero.guardUntil-time) + "s",W/2,131,20,creation.energy);
+  }
   if (survival) shopHint();
   if (hero.flash > 0) {
     c.fillStyle = survival && shield > 0 ? "#59dfff44" : "#ff292944";
