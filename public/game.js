@@ -3254,9 +3254,9 @@ function tick(dt, elapsed = dt) {
     if(mode==="fight"&&hero.hp>0){finale={target:e,t:0};yaw=angle(hero,e)}
     kills++;
     if (mode === "survive") {
-      credits += 100;
+      credits += 50;
       sound.play("kill");
-      effects.push({ x: e.x, y: e.y, life: 0.8, reward: true });
+      effects.push({ x: e.x, y: e.y, life: 0.8, reward: 50 });
     }
 
     return false;
@@ -4087,7 +4087,7 @@ function drawScene() {
     let p = project(e.target || e, 36);
     if (!p) continue;
     if (e.reward) {
-      label("+100", p.x, p.y - 45 + 40 * e.life, 20, "gold");
+      label("+" + e.reward, p.x, p.y - 45 + 40 * e.life, 20, "gold");
       continue;
     }
     c.globalAlpha = e.life / 0.32;
