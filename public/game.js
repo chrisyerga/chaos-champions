@@ -25,7 +25,7 @@ const moves = [
   "Poison",
   "Tornado",
   "Dragon form",
-  "Slingshot",
+  "Slingshot + Prayer",
 ];
 const colors = [
   "#ff5032",
@@ -500,6 +500,12 @@ const slings = [
   ["Sun Wings", 15, "#efa52f", "#fff5a6"],
   ["Ember Fang", 20, "#9b233e", "#ff9a38"],
   ["Starfall", 25, "#8356db", "#82ffff"],
+  ["Thunderbolt", 10, "#304fbb", "#ffed42"],
+  ["Rose Bloom", 15, "#24765a", "#ff83ac"],
+  ["Sea Serpent", 20, "#087585", "#68ffe2"],
+  ["Moon Crescent", 25, "#443579", "#fff2c3"],
+  ["Dragon Claw", 30, "#c13b21", "#ffe7ad"],
+  ["Pharaoh", 35, "#154495", "#ffca45"],
 ];
 function slingshot(x, y, scale, release, id = equippedSling) {
   const [, , wood, trim] = slings[id];
@@ -527,6 +533,37 @@ function slingshot(x, y, scale, release, id = equippedSling) {
       shape(trim, 2*d,-5, 7*d,-6, 10*d,-15, 5*d,-9);
     if (id === 5)
       shape(trim, 6*d,-15, 7*d,-13, 10*d,-12, 7*d,-11, 6*d,-9, 5*d,-12);
+    if (id === 6)
+      shape(trim, 10*d,-15, 3*d,-9, 6*d,-9, 2*d,-3, 11*d,-11, 8*d,-11);
+    if (id === 7) {
+      for (let j=0; j<5; j++) {
+        const a = j*2*Math.PI/5;
+        oval((7+2.3*Math.cos(a))*d,-11+2.3*Math.sin(a),1.8,1.8,trim);
+      }
+      oval(7*d,-11,1.6,1.6,"#ffd64b");
+    }
+    if (id === 8) {
+      shape(trim, 3*d,-6, 11*d,-6, 7*d,-9, 12*d,-10, 6*d,-13);
+      oval(7*d,-12,2.8,2,wood);
+      oval(8*d,-12,0.8,0.8,"#ffeb55");
+    }
+    if (id === 9) {
+      oval(8*d,-10,4,5,trim);
+      oval(9.5*d,-11,3,4,wood);
+    }
+    if (id === 10) {
+      for (let j=0; j<3; j++) {
+        const u = 3+j*2, v = -4-j*3;
+        shape(trim, u*d,v, (u+4)*d,v-1, (u+6)*d,v-5, u*d,v-3);
+      }
+    }
+    if (id === 11) {
+      for (let j=0; j<4; j++) {
+        const v = -12+j*2;
+        shape(trim, 4*d,v, (14-j*2)*d,v-3, (12-j*2)*d,v, 4*d,v+1);
+      }
+      oval(6*d,-12,1.8,1.8,"#35ffe1");
+    }
     c.strokeStyle = trim;
     c.lineWidth = 1;
     c.beginPath();
@@ -542,7 +579,7 @@ function slingshot(x, y, scale, release, id = equippedSling) {
   if (release < 0.5) oval(0,-6-release*7,2.7,2.4,"#777680");
   c.restore();
 }
-function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0) {
+function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0, bend = 0) {
   c.save();
   c.translate(x,y);
   c.scale(scale*dir,scale);
@@ -550,13 +587,16 @@ function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0) {
   for (const d of [-1,1]) {
     oval(7*d,14+d*stride,4,5,skin);
     oval(7*d,17+d*stride,6,3,hide);
-    oval(13*d,4-d*stride,5,6,skin);
+    if (!bend) oval(13*d,4-d*stride,5,6,skin);
   }
   shape(cloth,-11,-4,11,-4,14,14,-14,14);
   shape("#b74728",-14,10,14,10,14,13,-14,13);
   shape(hide,-13,-3,-8,-5,12,7,9,10);
   oval(10,8,5,5,hide);
   oval(10,6,4,2,"#bc8045");
+  c.save();
+  c.translate(0, 8*bend);
+  c.scale(1, 1-0.24*bend);
   oval(0,-10,15,14,back ? hair : skin);
   for (let j=-3;j<=3;j++)
     oval(j*4,-21+j*j*0.8,5,6,hair);
@@ -569,7 +609,13 @@ function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0) {
     }
     shape(hair,-3,-4,4,-5,1,-3);
   }
-  slingshot(20,3,1.25,release,back ? equippedSling : 0);
+  c.restore();
+  if (bend) {
+    for (const d of [-1,1]) {
+      shape(hide,14*d,3,12*d,10,2*d,8,2*d,3);
+      oval(d*(13-10*bend),4,3,7,skin);
+    }
+  } else slingshot(20,3,1.25,release,back ? equippedSling : 0);
   c.restore();
 }
 const skins = [
@@ -804,7 +850,7 @@ function unit(x, y, hp, i) {
 let comboButton, comboLeft, comboHits, nextHit;
 function refreshCombo() {
   const seconds = Math.ceil(comboLeft);
-  const caption = seconds ? "Combo " + seconds + "s" : "Combo ×3";
+  const caption = power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
   if (comboButton.textContent !== caption) comboButton.textContent = caption;
   comboButton.disabled = seconds > 0;
   comboButton.style.color = seconds ? "#ccc4df" : "#ffdf38";
@@ -1054,6 +1100,67 @@ function comboArt() {
   c.restore();
 }
 
+let prayer = null;
+function pray(caster, target) {
+  prayer = { caster, target, start: time, struck: false };
+  caster.prayReady = time + 30;
+  caster.cd = caster === hero ? 1.7 : 3.2;
+}
+function bow(actor) {
+  if (prayer?.caster !== actor) return 0;
+  const t = time - prayer.start;
+  return Math.max(0, Math.min(1, t / 0.4, (1.7 - t) / 0.35));
+}
+function updatePrayer() {
+  if (!prayer) return;
+  const { caster, target, start } = prayer;
+  if (time - start >= 1.7 || caster.hp <= 0 || target.hp <= 0) {
+    prayer = null;
+    return;
+  }
+  yaw = angle(hero, enemies[0]);
+  if (!prayer.struck && time - start >= 1.3) {
+    prayer.struck = true;
+    hit(target, target.max / 2, caster);
+    ring(target, 110, "#ffdf73");
+  }
+}
+function divineHand() {
+  const t = time - prayer.start;
+  if (t < 0.25) return;
+  const p = project(prayer.target, 32);
+  if (!p) return;
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const curl = clamp((t - 0.55) / 0.48);
+  const drop = clamp((t - 1.03) / 0.27);
+  const scale = Math.min(W / 390, H / 500, 1.6);
+  const top = Math.max(119, p.y - 135 * scale);
+  c.save();
+  c.globalAlpha = Math.min(clamp((t - 0.25) * 5), clamp((1.7 - t) * 3));
+  c.translate(p.x, top + (p.y - top) * drop ** 2);
+  c.scale(scale,scale);
+  const gold = "#efa12e", light = "#fff2b1";
+  c.shadowColor = "#ffd342";
+  c.shadowBlur = 20;
+  shape("#ffdf6244",-72,-H,72,-H,42,25,-42,25);
+  shape(gold,-24,-H,24,-H,27,-10,-27,-10);
+  shape(light,-18,-H,18,-H,21,-10,-21,-10);
+  oval(0,0,42,40,gold);
+  c.shadowBlur = 0;
+  oval(0,-3,39,38,light);
+  for (let j=0;j<4;j++) {
+    const x = (j-1.5)*(23-3*curl);
+    const length = [47,59,54,40][j]*(1-curl);
+    oval(x,20+length/2,11,18+length/2,gold);
+    oval(x,18+length/2,9,16+length/2,light);
+    oval(x,28+length,6,5,"#fffdf1");
+  }
+  c.translate(-34+24*curl,-3+9*curl);
+  c.rotate(-0.48+1.86*curl);
+  oval(0,0,15,32,gold);
+  oval(0,-2,12,29,light);
+  c.restore();
+}
 function combo() {
   if (
     !running ||
@@ -1063,6 +1170,12 @@ function combo() {
     !enemies.length
   )
     return;
+  if (power === david) {
+    pray(hero, enemies[0]);
+    comboLeft = 30;
+    refreshCombo();
+    return;
+  }
   comboStart = time;
   styleIndex = comboUses[power]++ % 3;
   comboLeft = 30;
@@ -1100,6 +1213,7 @@ cameraButton.onclick = () => {
 function play(m) {
   last = performance.now();
   loading = 0;
+  prayer = null;
   comboStart = -Infinity;
   mode = m;
   if (m !== "survive") zone = 0;
@@ -1726,7 +1840,7 @@ function tick(dt, elapsed = dt) {
   }
   let x = stick?.dx || +!!keys.d - !!keys.a,
     y = stick?.dy || +!!keys.s - !!keys.w;
-  if ((x || y) && hero.freeze <= 0)
+  if ((x || y) && hero.freeze <= 0 && prayer?.caster !== hero)
     move(
       hero,
       yaw + Math.atan2(x, -y),
@@ -1745,9 +1859,10 @@ function tick(dt, elapsed = dt) {
       nextHit = time + 0.18;
     }
     refreshCombo();
+    updatePrayer();
   }
   for (let e of enemies) {
-    if (mode === "train" || e.freeze > 0 || e.hp <= 0) continue;
+    if (mode === "train" || prayer?.caster === e || e.freeze > 0 || e.hp <= 0) continue;
     if (e.boss) {
       bossTick(e, dt);
       continue;
@@ -1765,7 +1880,8 @@ function tick(dt, elapsed = dt) {
           (fight ? 110 : Math.min(155, 39 + wave * 6)),
       );
     if (e.cd <= 0 && d < (fight ? 300 : 42)) {
-      if (fight) special(e, hero);
+      if (fight && e.i === david && time >= (e.prayReady ?? 2)) pray(e, hero);
+      else if (fight) special(e, hero);
       else {
         hit(hero, 8, e);
         e.cd = 0.85;
@@ -2334,7 +2450,7 @@ function drawChampion(survival) {
     if (power === 3) c.globalAlpha = 1 - 0.68 * pose.pulse;
   }
   if (!survival && power === david) {
-    shepherd(0,0,1,1,tint,true,recoil/0.16,stride);
+    shepherd(0,0,1,1,tint,true,recoil/0.16,stride,bow(hero));
     c.restore();
     return;
   }
@@ -2387,6 +2503,11 @@ function drawChampion(survival) {
   c.restore();
 }
 function draw() {
+  const selectedView = thirdPerson;
+  if (prayer) thirdPerson = true;
+  try { drawScene(); } finally { thirdPerson = selectedView; }
+}
+function drawScene() {
   let survival = mode === "survive",
     training = mode === "train";
   city();
@@ -2431,7 +2552,7 @@ function draw() {
     if (!survival && a.i === david) {
       shepherd(p.x, thirdPerson ? p.y : horizon + 15*s, s, -1,
         a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : colors[david], false,
-        Math.max(0, (a.cd - 1.94) / 0.16));
+        Math.max(0, (a.cd - 1.94) / 0.16), 0, bow(a));
     } else fighter(
       p.x,
       thirdPerson ? p.y : horizon + 15 * s,
@@ -2499,6 +2620,7 @@ function draw() {
     c.globalAlpha = 1;
   }
   comboArt();
+  if (prayer) divineHand();
   if (!thirdPerson) hands(survival);
   if (survival) shopHint();
   if (hero.flash > 0) {
