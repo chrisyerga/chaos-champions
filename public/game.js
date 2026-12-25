@@ -2387,8 +2387,12 @@ function play(m, tournament=false) {
   danceStart=null;
   const rivals=roster.filter(i=>i!==power);
   rival=cup?cup[0]:rivals[Math.floor(Math.random()*rivals.length)];
-  if(m!=="survive"&&power===giant)hero.hp=hero.max=160;
-  if (m === "fight") enemies.push(unit(320, 210, 140, rival));
+  if (m !== "survive") hero.shield = 200;
+  if (m === "fight") {
+    const opponent = unit(320, 210, 100, rival);
+    opponent.shield = 200;
+    enemies.push(opponent);
+  }
   if (m === "train") enemies.push(unit(320, 300, 1000, -1));
   bar.innerHTML = "";
   bar.style.gridTemplateColumns =
@@ -2588,6 +2592,9 @@ function statusBar(survival, training) {
     c.fillRect(W - 100, 81, (84 * shield) / 50, 4);
     if (weapon !== 4)
       label("Spare " + reserve[weapon], W - 58, 99, 16, "#ffdf70");
+  }
+  if (!survival) {
+    label(Math.ceil(hero.shield) + " / 200 Shield", left + 57, 67, 15, "#72dfff");
   }
   let color = hp > 50 ? "#60e7a1" : hp > 25 ? "#ffcc52" : "#ff6756";
   c.fillStyle = "#38314b";
@@ -2843,6 +2850,14 @@ function bound(a) {
 function ring(a, r, col, target) {
   effects.push({ x: a.x, y: a.y, r, col, target, life: 0.32 });
 }
+function damageHealth(actor, damage) {
+  if (actor.shield > 0) {
+    const absorbed = Math.min(actor.shield, damage);
+    actor.shield -= absorbed;
+    damage -= absorbed;
+  }
+  actor.hp -= damage;
+}
 function hit(a, d, src) {
   if (a === hero && hero.guardUntil > time) return;
   if (mode === "train") {
@@ -2861,7 +2876,7 @@ function hit(a, d, src) {
       if (absorbed > 0 && shield === 0) brokenAt = time;
       d -= absorbed;
     }
-    a.hp -= d;
+    damageHealth(a, d);
   }
   a.flash = 0.13;
   if (src && !a.boss && mode !== "train") move(a, angle(src, a), 9);
@@ -3162,7 +3177,7 @@ function tick(dt, elapsed = dt) {
   if (zone === 3) for (const a of enemies) if (inPool(a)) a.hp -= dt * 38;
   for (let a of [hero, ...enemies]) {
     for (let key of ["cd", "flash", "freeze", "dragon", "poison"]) a[key] -= dt;
-    if (a.poison > 0 && mode !== "train" && !(a.guardUntil > time)) a.hp -= dt * a.rate;
+    if (a.poison > 0 && mode !== "train" && !(a.guardUntil > time)) damageHealth(a, dt * a.rate);
     bound(a);
   }
   let x = stick?.dx || +!!keys.d - !!keys.a,
@@ -3983,7 +3998,7 @@ function drawScene() {
     if(a.dog){beast(p.x,p.y+12*p.k,Math.min(3,p.k),"#774458",true);continue}
     if (training || a.i===giant) {
       drawGoliath(a, p);
-      if(!training)label(Math.ceil(a.hp)+" HP",p.x,Math.max(126,p.y-40*p.k),16,"#ffda72");
+      if(!training)label(Math.ceil(a.hp)+" HP · "+Math.ceil(a.shield)+" Shield",p.x,Math.max(126,p.y-40*p.k),16,"#ffda72");
       continue;
     }
     let s = Math.min(p.k, W / 56, H / 89);
@@ -4039,6 +4054,10 @@ function drawScene() {
     c.fillRect(p.x - 25, y, 50, 6);
     c.fillStyle = "#ff5954";
     c.fillRect(p.x - 25, y, (50 * a.hp) / a.max, 6);
+    if (a.shield > 0) {
+      c.fillStyle = "#72dfff";
+      c.fillRect(p.x - 25, y - 5, 50 * a.shield / 200, 3);
+    }
   }
   for (let a of shots) {
     if (a.acid) {
