@@ -427,10 +427,31 @@ document.querySelectorAll("section canvas").forEach((el, i) => {
   }
 });
 c = ctx;
-let levels = Array(8).fill(0);
+const maxLevel = 50;
+let levels = Array(8).fill(0),
+  renown = Array(8).fill(0),
+  rebirths = Array(8).fill(0);
 try {
-  levels = JSON.parse(localStorage.chaosXP) || levels;
+  const saved = JSON.parse(localStorage.chaosProgress || "null");
+  if (saved) ({ levels, renown, rebirths } = saved);
+  else levels = JSON.parse(localStorage.chaosXP || "null") || levels;
 } catch {}
+function saveProgress() {
+  try {
+    localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths });
+  } catch {}
+}
+function hitsPerLevel(i) {
+  return 4 + 5 * rebirths[i];
+}
+function damageBonus(i) {
+  return (level(i) - 1) * 10 + renown[i] + rebirths[i] * 50;
+}
+function trainingHint(i) {
+  if (level(i) === maxLevel) return "Max level · Rebirth in Powers";
+  const left = hitsPerLevel(i) - levels[i] % hitsPerLevel(i);
+  return left + (left === 1 ? " hit" : " hits") + " to level up";
+}
 let power = 0,
   weapon = 1,
   mode = "",
@@ -457,7 +478,9 @@ function start(survival) {
   if (survival) return pickMap();
   picker.hidden = false;
   picker.innerHTML =
-    '<div style="width:min(94vw,640px)"><div style="font-size:clamp(24px,5vh,46px)">Pick one power</div><div id="powers"></div><p id="info"></p><button onclick="location.reload()">Back</button> <button onclick="play(\'train\')">Train</button> <button style="color:#15122a;background:#ffdc35" onclick="play(\'fight\')">Fight!</button></div>';
+    '<div style="width:min(94vw,640px)"><div style="font-size:clamp(24px,5vh,46px)">Pick one power</div><div id="powers"></div><p id="info"></p><button id="rebirth" hidden style="color:#ffdc35">Rebirth</button> <button onclick="location.reload()">Back</button> <button onclick="play(\'train\')">Train</button> <button style="color:#15122a;background:#ffdc35" onclick="play(\'fight\')">Fight!</button></div>';
+  picker.style.cssText = "overflow-y:auto;justify-content:safe center;touch-action:pan-y;padding:8px 0";
+  picker.querySelectorAll("*").forEach(el => el.style.touchAction = "pan-y");
   $("powers").style.cssText =
     "display:grid;grid-template-columns:repeat(" +
     (innerHeight < 520 ? 4 : 2) +
@@ -469,12 +492,13 @@ function start(survival) {
     b.innerHTML =
       name + " · Lv " + level(i) + "<small>" + moves[i] + "</small>";
     b.onclick = () => choose(i);
+    b.style.touchAction = "pan-y";
     $("powers").append(b);
   });
   choose(power);
 }
 function level(i) {
-  return 1 + Math.min(9, Math.floor(levels[i] / 4));
+  return 1 + Math.min(maxLevel - 1, Math.floor(levels[i] / hitsPerLevel(i)));
 }
 function choose(i) {
   power = i;
@@ -484,13 +508,17 @@ function choose(i) {
   $("info").style.cssText =
     "font: bold 14px system-ui;margin:2vh 0;letter-spacing:0";
   $("info").textContent =
-    names[i] +
-    " · +" +
-    (level(i) - 1) * 10 +
-    "% damage · " +
-    (level(i) === 10
-      ? "Max level"
-      : 4 - (levels[i] % 4) + " training hits to level up");
+    `${names[i]} · Lv ${level(i)}/50 · +${damageBonus(i)}% damage · ${renown[i]} Renown · ${rebirths[i]} rebirths · ${trainingHint(i)}`;
+  const button = $("rebirth");
+  button.hidden = level(i) !== maxLevel;
+  button.onclick = () => {
+    if (level(i) !== maxLevel) return;
+    if (!confirm(`Rebirth ${names[i]}? Reset to level 1 and keep all Renown. Gain +50% permanent base damage. Each level will take ${hitsPerLevel(i) + 5} hits.`)) return;
+    levels[i] = 0;
+    rebirths[i]++;
+    saveProgress();
+    start(false);
+  };
 }
 let moveX, attackX;
 function resize() {
@@ -1032,9 +1060,7 @@ function statusBar(survival, training) {
   } else
     label(
       training
-        ? level(power) === 10
-          ? "Max level"
-          : 4 - (levels[power] % 4) + " hits to level up"
+        ? trainingHint(power)
         : survival
           ? weapons[4]
           : moves[power],
@@ -1203,10 +1229,10 @@ function hit(a, d, src) {
   if (mode === "train") {
     if (a === hero) return;
     let old = level(power);
-    levels[power] = Math.min(36, levels[power] + 1);
-    try {
-      localStorage.chaosXP = JSON.stringify(levels);
-    } catch {}
+    if (old < maxLevel) {
+      levels[power]++;
+      saveProgress();
+    }
     if (level(power) > old) ring(hero, 120, "gold");
   } else {
     if (mode === "survive" && a === hero) {
@@ -1222,7 +1248,7 @@ function hit(a, d, src) {
 }
 function special(a, b) {
   let i = a.i,
-    k = a === hero ? 1 + (level(i) - 1) * 0.1 : 0.9,
+    k = a === hero ? 1 + damageBonus(i) / 100 : 0.9,
     col = colors[i],
     t = angle(a, b);
   if (a !== hero) a.cd = 2.1;
@@ -1523,7 +1549,11 @@ function tick(dt, elapsed = dt) {
       mode === "fight" ? "Defeated" : "Wave " + wave + "<br>" + kills + " KOs",
     );
   else if (mode === "survive" && !enemies.length) openStore();
-  else if (mode === "fight" && !enemies.length) finish("Victory!");
+  else if (mode === "fight" && !enemies.length) {
+    renown[power]++;
+    saveProgress();
+    finish("Victory!<br><small>+1 Renown · +1% damage</small>");
+  }
 }
 function label(str, x, y, size = 20, col = "white", maxWidth = W) {
   c.fillStyle = col;
