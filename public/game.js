@@ -1602,6 +1602,8 @@ cameraButton.onclick = () => {
   } catch {}
 };
 function play(m) {
+  breakLeft = 0;
+  skipBreak.hidden = true;
   last = performance.now();
   loading = 0;
   prayer = null;
@@ -1699,11 +1701,12 @@ function refreshStore() {
         ? "Broken! Buy a new shield"
         : "Breaks after 50 damage";
   $("continueWave").textContent =
-    ((wave + 1) % 10 === 0 ? "Boss wave " : "Start wave ") + (wave + 1);
+    "30s break before " + ((wave + 1) % 10 === 0 ? "boss wave " : "wave ") + (wave + 1);
 }
 function openStore() {
   cameraButton.hidden = true;
   running = false;
+  skipBreak.hidden = true;
   upgradeButton.hidden = true;
   reloadBtn.hidden = pauseBtn.hidden = bar.hidden = true;
   shots = [];
@@ -1733,6 +1736,23 @@ deal("shieldDeal", 300, () => {
   shield = 50;
   brokenAt = null;
 });
+let breakLeft = 0;
+const skipBreak = document.createElement("button");
+skipBreak.hidden = true;
+skipBreak.style.cssText =
+  "position:fixed;top:62px;left:50%;transform:translateX(-50%);width:min(190px,40vw);height:46px;padding:2px;background:#ffdc35;color:#211634;font-size:clamp(14px,4vw,19px)";
+document.body.append(skipBreak);
+function updateBreak(seconds) {
+  breakLeft = Math.max(0, seconds);
+  if (breakLeft < 1e-8) breakLeft = 0;
+  skipBreak.hidden = !running || !breakLeft;
+  cameraButton.hidden = !running || breakLeft > 0;
+  const caption = "Skip break · " + Math.ceil(breakLeft) + "s";
+  if (breakLeft && skipBreak.textContent !== caption) skipBreak.textContent = caption;
+}
+skipBreak.onclick = () => {
+  if (running && breakLeft) updateBreak(0);
+};
 $("continueWave").onclick = () => {
   if (supply.hidden) return;
   supply.hidden = true;
@@ -1740,8 +1760,8 @@ $("continueWave").onclick = () => {
   look = stick = held = null;
   keys = {};
   last = performance.now();
-  cameraButton.hidden = false;
   running = true;
+  updateBreak(30);
 };
 function fillMagazine() {
   const n = Math.min(reserve[weapon], capacity[weapon] - rounds[weapon]);
@@ -2002,6 +2022,7 @@ function finish(title, back = false) {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  skipBreak.hidden = true;
   upgradeButton.hidden = true;
   pauseBtn.hidden = true;
   bar.innerHTML = "";
@@ -2016,6 +2037,7 @@ function pauseGame() {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  skipBreak.hidden = true;
   upgradeButton.hidden = true;
   panel.hidden = false;
   $("result").textContent = "Paused";
@@ -2023,8 +2045,8 @@ function pauseGame() {
   $("again").onclick = () => {
     panel.hidden = true;
     last = performance.now();
-    cameraButton.hidden = false;
     running = true;
+    updateBreak(breakLeft);
     look = stick = held = null;
     keys = {};
   };
@@ -2304,7 +2326,8 @@ function tick(dt, elapsed = dt) {
     loading = Math.max(0, loading - elapsed);
     if (!loading) fillMagazine();
   }
-  if (mode === "survive" && !enemies.length) {
+  if (breakLeft) updateBreak(breakLeft - elapsed);
+  if (mode === "survive" && !breakLeft && !enemies.length) {
     wave++;
     nextThrow = time + 0.8;
 
@@ -2413,17 +2436,17 @@ function tick(dt, elapsed = dt) {
   });
   if (zone === 3) {
     const inside = inPool(hero);
-    if (inside && !hero.inAcid) {
+    if (!breakLeft && inside && !hero.inAcid) {
       hit(hero, 2);
       hero.acidFlash = time + 0.28;
     }
-    hero.inAcid = inside;
+    hero.inAcid = !breakLeft && inside;
   }
   if (hero.hp <= 0)
     finish(
       mode === "fight" ? "Defeated" : "Wave " + wave + "<br>" + kills + " KOs",
     );
-  else if (mode === "survive" && !enemies.length) openStore();
+  else if (mode === "survive" && !breakLeft && !enemies.length) openStore();
   else if (mode === "fight" && !enemies.length) {
     renown[power] += 5;
     wins[power]++;
