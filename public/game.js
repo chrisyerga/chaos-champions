@@ -55,7 +55,7 @@ names.push("Samson","Noah","Goliath");
 moves.push("Quake","Flood + animals","Giant smash");
 colors.push("#ffb563","#78ffcc","#e4a656");
 const roster = names.map((_,i)=>i).filter(i=>i!==custom);
-const extra = {hits:0,best:0,cups:0,bonus:0,claimed:[],designs:[],slot:0,gear:[],pet:0,camo:0,aura:0};
+const extra = {hits:0,best:0,cups:0,bonus:0,claimed:[],designs:[],slot:0,gear:[],pet:0,camo:0,aura:0,dance:0};
 try { Object.assign(extra,JSON.parse(localStorage.chaosExtra || "{}")); } catch {}
 if(creation) extra.designs[extra.slot]=creation;
 function saveExtra(){
@@ -1501,12 +1501,13 @@ function rewards(){
 const cosmeticOptions={
   aura:["Classic","Aurora","Solar Flare","Rebirth Gold"],
   camo:["Standard","Tiger","Arctic","Toxic"],
-  pet:["None","Fox","Wolf","Lion"]
+  pet:["None","Fox","Wolf","Lion"],
+  dance:["Off","Shuffle","Disco","Spin Step"]
 };
 function vault(){
   hubPage("Collection · ★ "+balance());
   for(const [key,items] of Object.entries(cosmeticOptions)){
-    note({aura:"Animated legendary skins",camo:"Survival weapon camouflage",pet:"Companions"}[key]);
+    note({aura:"Animated legendary skins",camo:"Survival weapon camouflage",pet:"Companions",dance:"Dance moves · Shuffle and Disco make pets jump. Spin Step makes them twirl."}[key]);
     items.forEach((name,i)=>{
       const id=key+i, gold=id==="aura3", price=key==="aura"?50:20;
       const owned=!i||extra.gear.includes(id)||gold;
@@ -1527,19 +1528,111 @@ function vault(){
 function extras(){
   hubPage("Champions club");
   hubAction("Daily & achievements",rewards);
-  hubAction("Legendary skins, pets & camo",vault);
+  hubAction("Skins, pets, dances & camo",vault);
   hubAction("My custom heroes",slots);
   hubAction("Battle a friend",friends);
   hubAction("Worldwide rankings",rankings);
   note("Pick a fighter to enter the 10-fight tournament. Land 10 training hits to unlock Goliath.");
 }
+// Keep a short path measured in world units, independent of the camera and frame rate.
+let trail = [], petStride = 0, petWalking = false, danceStart = null;
+function resetTrail() {
+  trail = [{x:hero.x,y:hero.y,distance:0}];
+  petWalking = false;
+  petStride = 0;
+}
+function trackPet() {
+  if (!extra.pet) return;
+  const last = trail[trail.length-1];
+  const step = dist(last,hero);
+  petWalking = step > 0.001;
+  if (!petWalking) return;
+  if (step > 60) return resetTrail();
+  petStride += step * 0.27;
+  const distance = last.distance + step;
+  if (trail.length>1 && last.distance-trail[trail.length-2].distance<1) trail.pop();
+  trail.push({x:hero.x,y:hero.y,distance});
+  while (trail.length>2 && trail[1].distance <= distance-32) trail.shift();
+}
+function petPosition() {
+  const a = trail[0], b = trail[1] || a;
+  const distance = trail[trail.length-1].distance;
+  const t = Math.max(0,distance-32-a.distance) / (b.distance-a.distance || 1);
+  return {x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t};
+}
+function drawPet() {
+  const pos = petPosition();
+  const point = project(pos,0);
+  const owner = project(hero,0);
+  if (!point || !owner) return;
+  const s = Math.min(point.k,W/110,H/238);
+  const dance = dancePose();
+  const spin = dance && extra.dance===3 ? dance.beat : 0;
+  const jump = dance && !spin ? dance.hop*24 : 0;
+  const step = petWalking ? Math.sin(petStride) : 0;
+  // Leave space beside the champion when the path runs straight into the camera.
+  const gap = 34*s;
+  const side = point.x-owner.x;
+  const x = point.x - gap * Math.exp(-Math.pow(side / gap, 2));
+  const feet = Math.min(point.y,H-(W>H?66:88));
+  oval(x,feet,12*s,3*s,"#100d2466");
+  c.save();
+  c.translate(x,feet-(10+jump+Math.abs(step))*s);
+  c.scale(s*.72,s*.72);
+  const coat = ["","#f68a38","#a5b0ce","#e1b043"][extra.pet];
+  const facing = Math.cos(spin), turn = Math.sin(spin);
+  const tail = -turn*15-12*facing;
+  shape(coat,0,6,tail,-10,tail*1.35,-12,tail,4);
+  oval(0,3,12+Math.abs(turn)*4,9,coat);
+  for(const d of [-1,1]) oval(d*7,10+d*step*3,4,5,coat);
+  const head = turn*12;
+  if(extra.pet===3) oval(head,-4,14,14,"#974420");
+  for(const d of [-1,1]) shape(coat,head+4*d,-10,head+11*d,-19,head+11*d,-4);
+  oval(head,-4,11,10,coat);
+  if(facing>0){
+    for(const d of [-1,1]) oval(head+5*d*facing+turn*4,-5,1.7,2,"#251637");
+    oval(head+turn*5,0,5,4,"#fff1ce");
+    oval(head+turn*5,-1,2,1.5,"#241431");
+  }
+  c.restore();
+}
+const danceButton = document.createElement("button");
+danceButton.hidden = true;
+danceButton.style.cssText = "position:fixed;left:max(10px,env(safe-area-inset-left));top:158px;min-height:42px;width:86px;font-size:16px;background:#442769;color:#ffdf60;touch-action:manipulation";
+document.body.append(danceButton);
+function dancePose(){
+  if(danceStart===null) return null;
+  const t=time-danceStart, beat=t*Math.PI*2;
+  const swing=Math.sin(beat), hop=Math.abs(Math.sin(beat));
+  const side=extra.dance===1?14:extra.dance===2?6:3;
+  return {beat,hop,dx:side*swing,lift:hop*(extra.dance===3?12:5),
+    roll:swing*(extra.dance === 2 ? 0.36 : 0.14),step:Math.sin(beat*2)*6};
+}
+function danceTransform(pose){
+  c.translate(pose.dx,-pose.lift);
+  c.rotate(pose.roll);
+  if(extra.dance===3) c.scale(Math.cos(pose.beat),1);
+}
+danceButton.onclick=()=>{
+  if(!running||!extra.dance||prayer||tunnel||finale)return;
+  danceStart=danceStart===null?time:null;
+};
+function updateDance(){
+  if (danceStart!==null && (time-danceStart>=4 || stick?.dx || stick?.dy ||
+      keys.w || keys.a || keys.s || keys.d || hero.freeze>0 || prayer || tunnel || finale))
+    danceStart=null;
+  danceButton.hidden=!running||!extra.dance||!!(prayer||tunnel||finale);
+  const text=danceStart===null?"♫ Dance":"Stop";
+  if(danceButton.textContent!==text)danceButton.textContent=text;
+}
 function decorations(){
   if(!thirdPerson)return;
   const p=project(hero,0);if(!p)return;
   const s=Math.min(p.k,W/110,H/238);
-  if(extra.pet)beast(p.x-34*s,p.y-8*s+Math.sin(time*9)*3,s*.7,["","#f68a38","#a5b0ce","#e1b043"][extra.pet]);
+  if(extra.pet)drawPet();
   if(extra.aura){
     c.save();c.translate(p.x,p.y-25*s);c.scale(s,s);
+    if(danceStart!==null)danceTransform(dancePose());
     const color=["","#63ffe3","#ff633a","#ffda45"][extra.aura];
     c.globalAlpha=.85;
     for(const side of [-1,1]){
@@ -1658,7 +1751,7 @@ function showSkins(mine = false, i = power) {
       <span style="color:#ffdc35">★ ${balance()} Renown</span>
       <button id="exitSkins">Close</button>
     </div>
-    <button id="collection" style="margin:8px;font-size:16px;color:#88ffde">Legendary skins · Camo · Pets</button>
+    <button id="collection" style="margin:8px;font-size:16px;color:#88ffde">Skins · Camo · Pets · Dances</button>
     <button id="skinHero" style="display:flex;align-items:center;gap:8px;width:100%;margin:10px 0 14px;padding:3px 10px;text-align:left;border-color:${colors[i]};background:linear-gradient(115deg,${colors[i]}55,#241e42 65%)">
       <canvas id="shopPortrait" width="150" height="140" style="width:60px" aria-hidden="true"></canvas>
       <span style="flex:1;color:${colors[i]}">${names[i]}<small>Lv ${level(i)} · ${shopItem(i)}</small></span>
@@ -2126,6 +2219,7 @@ function divineHand() {
   c.restore();
 }
 function combo() {
+  danceStart=null;
   if (
     !running ||
     mode === "survive" ||
@@ -2212,6 +2306,8 @@ function play(m, tournament=false) {
   yaw = -Math.PI / 2;
   recoil = 0;
   hero = unit(320, 500, 100, m === "survive" ? -1 : power);
+  resetTrail();
+  danceStart=null;
   const rivals=roster.filter(i=>i!==power);
   rival=cup?cup[0]:rivals[Math.floor(Math.random()*rivals.length)];
   if(m!=="survive"&&power===giant)hero.hp=hero.max=160;
@@ -2294,6 +2390,7 @@ function refreshStore() {
 function openStore() {
   cameraButton.hidden = true;
   running = false;
+  danceButton.hidden=true;
   skipBreak.hidden = true;
   machineButton.hidden = true;
   upgradeButton.hidden = true;
@@ -2617,6 +2714,7 @@ function finish(title, back = false) {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  danceButton.hidden=true;
   skipBreak.hidden = true;
   machineButton.hidden = true;
   upgradeButton.hidden = true;
@@ -2633,6 +2731,7 @@ function pauseGame() {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  danceButton.hidden=true;
   skipBreak.hidden = true;
   machineButton.hidden = true;
   upgradeButton.hidden = true;
@@ -2804,6 +2903,7 @@ function special(a, b) {
   hit(b, [30, 18, 27, 24, 32, 15, 21, 28][i] * k, a);
 }
 function attack() {
+  danceStart=null;
   if(tunnel||finale)return;
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
   let target = enemies[0];
@@ -2935,7 +3035,7 @@ function tick(dt, elapsed = dt) {
     if(finale.t>=0.85){finale=null;victory()}
     return;
   }
-  if(travel(dt))return;
+  if(travel(dt)){danceStart=null;danceButton.hidden=true;return;}
   time += dt;
   if (loading > 0) {
     loading = Math.max(0, loading - elapsed);
@@ -3062,6 +3162,8 @@ function tick(dt, elapsed = dt) {
     }
     hero.inAcid = !breakLeft && inside;
   }
+  trackPet();
+  updateDance();
   if(hero.hp<=0 && perks.life){
     perks.life=false;hero.hp=hero.max;hero.guardUntil=time+3;
     notice="Revived · 3s protection";until=time+3;
@@ -3632,13 +3734,15 @@ function drawChampion(survival) {
   const s = Math.min(p.k, W / 110, H / 238);
   if(!survival&&power===giant){drawGoliath(hero,p);return}
   const moving = stick?.dx || stick?.dy || keys.w || keys.a || keys.s || keys.d;
-  const stride = moving ? Math.sin(time * 13) * 3 : 0;
+  const dance=dancePose();
+  const stride = dance ? dance.step : moving ? Math.sin(time * 13) * 3 : 0;
   const tint = hero.freeze > 0 ? "cyan" : extra.aura===3 ? "#ffcf35" : skins[skin][2] || (colors[look] || "#36bbff");
   const dark = skins[skin][3] || "#232039";
   c.save();
   c.translate(p.x, p.y);
   c.scale(s, s);
   oval(0, 0, 21, 5, "#15112777");
+  if(dance)danceTransform(dance);
   c.translate(0, -20 - Math.abs(stride) * 0.5);
   const pose = comboPose();
   if (pose) {
@@ -3667,7 +3771,9 @@ function drawChampion(survival) {
     if (hero.dragon > 0)
       shape(tint, 0, 0, 39 * d, -30, 31 * d, 10, 22 * d, 4, 16 * d, 13);
     oval(8 * d, 15 + d * stride, 7, 5, dark);
-    oval(15 * d, 4 - d * stride - (pose ? pose.pulse * 16 : 0), 6, 7, dark);
+    const hand = dance ? (extra.dance===2 ? -12+18*d*Math.sin(dance.beat) : -6+stride*d) : 4-d*stride-(pose?pose.pulse*16:0);
+    if(dance)shape(tint,8*d,0,19*d,hand-3,19*d,hand+3,9*d,8);
+    oval((dance?19:15)*d,hand,6,7,dark);
   }
   oval(0, 6, 13, 11, tint);
   shape(dark, -10, 1, 9, 9, 6, 13, -12, 5);
@@ -3709,7 +3815,7 @@ function drawChampion(survival) {
 }
 function draw() {
   const selectedView = thirdPerson;
-  if (prayer) thirdPerson = true;
+  if (prayer || danceStart!==null) thirdPerson = true;
   try { if(tunnel)tunnelView();else drawScene(); if(finale)finisher(finale.t/.85); } finally { thirdPerson = selectedView; }
 }
 // Goliath's local origin is between his boots.
@@ -3722,6 +3828,7 @@ function drawGoliath(a, p) {
   c.translate(p.x, feet);
   c.scale(size, size);
   oval(0, 0, 28, 4, "#100d2477");
+  if(a===hero && danceStart!==null)danceTransform(dancePose());
   shape("#8d2738", -16,-39, 15,-39, 23,-4, -22,-5);
   for (const d of [-1,1]) {
     oval(9*d,-10,6,10,bronze);
