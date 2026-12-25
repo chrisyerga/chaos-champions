@@ -14,6 +14,7 @@ const names = [
   "Venom",
   "Storm",
   "Draco",
+  "David",
 ];
 const moves = [
   "Fireball",
@@ -24,6 +25,7 @@ const moves = [
   "Poison",
   "Tornado",
   "Dragon form",
+  "Slingshot",
 ];
 const colors = [
   "#ff5032",
@@ -34,7 +36,9 @@ const colors = [
   "#8be733",
   "#63acff",
   "#fc5188",
+  "#f5dc9e",
 ];
+const david = names.indexOf("David");
 const zones = [
   {
     name: "Abandoned City",
@@ -429,9 +433,9 @@ document.querySelectorAll("section canvas").forEach((el, i) => {
 c = ctx;
 const maxLevel = 50;
 let outfits = names.map(() => 0), wins = names.map(() => 0), unlocked = [0], spent = 0;
-let levels = Array(8).fill(0),
-  renown = Array(8).fill(0),
-  rebirths = Array(8).fill(0);
+let levels = names.map(() => 0),
+  renown = names.map(() => 0),
+  rebirths = names.map(() => 0);
 try {
   const saved = JSON.parse(localStorage.chaosProgress || "null");
   if (saved) {
@@ -442,6 +446,10 @@ try {
   }
   else levels = JSON.parse(localStorage.chaosXP || "null") || levels;
 } catch {}
+// Fill newly added hero slots in saves from earlier versions.
+for (const values of [levels, renown, rebirths, wins, outfits]) {
+  while (values.length < names.length) values.push(0);
+}
 function saveProgress() {
   try {
     localStorage.chaosProgress = JSON.stringify({ levels, renown, rebirths, outfits, wins, unlocked, spent });
@@ -487,6 +495,59 @@ const skins = [
   ["Moon Halo", 10, "#afa0ff", "#34217a"],
   ["Ice King", 15, "#75deff", "#143886"],
 ];
+function slingshot(x, y, scale, release) {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  c.lineCap = "round";
+  for (const d of [-1, 1]) {
+    c.strokeStyle = "#63331d";
+    c.lineWidth = 3.5;
+    c.beginPath();
+    c.moveTo(0, 6);
+    c.lineTo(0, -3);
+    c.lineTo(6*d, -12);
+    c.stroke();
+    c.strokeStyle = "#ffe3a0";
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(6*d, -12);
+    c.lineTo(0, -6 - release*7);
+    c.stroke();
+  }
+  if (release < 0.5) oval(0,-6-release*7,2.7,2.4,"#777680");
+  c.restore();
+}
+function shepherd(x, y, scale, dir, cloth, back, release = 0, stride = 0) {
+  c.save();
+  c.translate(x,y);
+  c.scale(scale*dir,scale);
+  const hide = "#713d25", hair = "#392022", skin = "#bf7b4e";
+  for (const d of [-1,1]) {
+    oval(7*d,14+d*stride,4,5,skin);
+    oval(7*d,17+d*stride,6,3,hide);
+    oval(13*d,4-d*stride,5,6,skin);
+  }
+  shape(cloth,-11,-4,11,-4,14,14,-14,14);
+  shape("#b74728",-14,10,14,10,14,13,-14,13);
+  shape(hide,-13,-3,-8,-5,12,7,9,10);
+  oval(10,8,5,5,hide);
+  oval(10,6,4,2,"#bc8045");
+  oval(0,-10,15,14,back ? hair : skin);
+  for (let j=-3;j<=3;j++)
+    oval(j*4,-21+j*j*0.8,5,6,hair);
+  shape("#b74728",-16,-19,16,-19,16,-15,-16,-15);
+  shape("#ffcf6a",-16,-18,16,-18,16,-17,-16,-17);
+  if (!back) {
+    for (const d of [-1,1]) {
+      oval(d*6,-10,3,3,"white");
+      oval(d*6+1,-10,1.6,2,hair);
+    }
+    shape(hair,-3,-4,4,-5,1,-3);
+  }
+  slingshot(20,3,1.25,release);
+  c.restore();
+}
 const sharedCount = skins.length;
 const exclusives = [
   ["Ember Fox", "#ff6433", "#7e152c", "Blue Inferno", "#328cff", "#1c205f"],
@@ -497,6 +558,7 @@ const exclusives = [
   ["Toxic Fang", "#a4f438", "#2b5825", "Viper", "#00c99e", "#142659"],
   ["Cloud Runner", "#aacaff", "#414d91", "Cyclone", "#16cdef", "#182d54"],
   ["Lava Drake", "#cf3139", "#50182a", "Jade Dragon", "#32cb81", "#124d42"],
+  ["Desert Scout", "#da9242", "#7a361e", "Royal Harp", "#9871ef", "#422368"],
 ];
 exclusives.forEach(([first, a, b, second, x, y], owner) => {
   skins.push([first, 10, a, b, owner], [second, 20, x, y, owner]);
@@ -602,7 +664,8 @@ function showSkins(mine = false, i = power) {
     c = card.firstChild.getContext("2d");
     c.translate(137,111);
     c.scale(2.6,2.6);
-    fighter(0,0,1,tint || colors[i]);
+    if (i === david) shepherd(0,0,1,1,tint || colors[i],false);
+    else fighter(0,0,1,tint || colors[i]);
     skinMark(id);
     c = previous;
     card.onclick = () => {
@@ -708,7 +771,7 @@ function refreshCombo() {
   comboButton.style.color = seconds ? "#ccc4df" : "#ffdf38";
 }
 // Combo choreography is visual only. Hit timing still runs in tick().
-const comboUses = Array(8).fill(0);
+const comboUses = names.map(() => 0);
 let comboStart = -Infinity,
   styleIndex = 0;
 function comboPose() {
@@ -725,6 +788,11 @@ function comboPose() {
     dy = 0,
     roll = 0;
   switch (power) {
+    case david:
+      dx = swing * 0.2;
+      dy = -pulse * 0.4;
+      roll = swing * 0.16;
+      break;
     case 0:
       dx = beat * lift * turn;
       dy = -pulse * 0.55;
@@ -911,6 +979,10 @@ function comboArt() {
           c.stroke();
         }
         break;
+      case david:
+        trace([[-90 * side, 60], [0, -35 * arc]], 4, "#ffda92");
+        oval(0, -35 * arc, 12, 10, "#88796c");
+        break;
       case 7:
         for (let d of [-1, 1]) {
           c.save();
@@ -1007,7 +1079,7 @@ function play(m) {
   yaw = -Math.PI / 2;
   recoil = 0;
   hero = unit(320, 500, 100, power);
-  rival = (power + 1 + Math.floor(Math.random() * 7)) % 8;
+  rival = (power + 1 + Math.floor(Math.random() * (names.length - 1))) % names.length;
   if (m === "fight") enemies.push(unit(320, 210, 140, rival));
   if (m === "train") enemies.push(unit(320, 300, 1000, -1));
   bar.innerHTML = "";
@@ -1396,6 +1468,14 @@ function special(a, b) {
     col = colors[i],
     t = angle(a, b);
   if (a !== hero) a.cd = 2.1;
+  if (i === david) {
+    if (a === hero) recoil = 0.16;
+    shots.push({
+      x: a.x, y: a.y, t, src: a, s: 680, r: 6,
+      d: 32 * k, col: "#88796c", stone: true,
+    });
+    return;
+  }
   switch (i) {
     case 0:
       shots.push({
@@ -2077,6 +2157,14 @@ function hands(survival) {
         : survival
           ? ["#ffe6a3", "#43e4ff", "#ff9c53", "#ff4955", "#effaff"][weapon]
           : colors[power];
+  if (!survival && power === david) {
+    shape(skins[outfits[power]][2] || col, 0,-57,50,-72,138,100,40,100);
+    shape("#793c1f",0,-57,50,-72,61,-48,12,-32);
+    slingshot(21,-78,7,recoil/0.16);
+    oval(21,-65,24,19,"#bf7b4e");
+    c.restore();
+    return;
+  }
   if (pose) shape(skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 190, 300, 72, 300);
   else shape(skins[outfits[power]][2] || "#333950", 10, -32, 57, -76, 143, 88, 48, 87);
   shape(dark, -6, -56, 4, -84, 34, -101, 63, -60, 46, -16, 18, -15);
@@ -2206,6 +2294,12 @@ function drawChampion(survival) {
     c.rotate(pose.roll * 0.5);
     if (power === 3) c.globalAlpha = 1 - 0.68 * pose.pulse;
   }
+  if (!survival && power === david) {
+    shepherd(0,0,1,1,tint,true,recoil/0.16,stride);
+    skinMark(outfits[power]);
+    c.restore();
+    return;
+  }
   for (let d of [-1, 1]) {
     if (hero.dragon > 0)
       shape(tint, 0, 0, 39 * d, -30, 31 * d, 10, 22 * d, 4, 16 * d, 13);
@@ -2296,7 +2390,11 @@ function draw() {
       );
       c.restore();
     }
-    fighter(
+    if (!survival && a.i === david) {
+      shepherd(p.x, thirdPerson ? p.y : horizon + 15*s, s, -1,
+        a.flash > 0 ? "white" : a.freeze > 0 ? "cyan" : colors[david], false,
+        Math.max(0, (a.cd - 1.94) / 0.16));
+    } else fighter(
       p.x,
       thirdPerson ? p.y : horizon + 15 * s,
       a.dragon > 0 ? s * 1.4 : s,
@@ -2334,6 +2432,12 @@ function draw() {
       continue;
     }
     let p = project(a, 35);
+    if (p && a.stone) {
+      const r = Math.min(38, p.k * a.r);
+      oval(p.x,p.y,r,r*0.84,a.col);
+      oval(p.x-r*0.3,p.y-r*0.28,r*0.42,r*0.23,"#e8d9c3");
+      continue;
+    }
     if (p)
       oval(p.x, p.y, Math.min(38, p.k * a.r), Math.min(38, p.k * a.r), a.col);
   }
