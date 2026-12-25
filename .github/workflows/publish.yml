@@ -1,0 +1,34 @@
+name: Publish Chaos Champions
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: publish-game
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish the current main commit
+        env:
+          DEPLOY_KEY: ${{ secrets.CHAOS_PUBLISH_KEY }}
+          HOST: ${{ secrets.CHAOS_HOST }}
+        run: |
+          set -eu
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          echo 'game-host ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBuGP3YDT8knQhVOM8UC4a1HIISoD26Fj39tEbvdJPzs' > "$dir/known_hosts"
+          ssh -i "$dir/key" -o BatchMode=yes -o HostKeyAlias=game-host \
+            -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=yes \
+            "chaosdeploy@$HOST" "$GITHUB_SHA"
+      - name: Check the live game
+        run: |
+          curl -fsS --retry 3 https://lindale.tech/chaos-champions/ -o /dev/null
+          curl -fsS --retry 3 https://lindale.tech/chaos-champions/game.js -o /dev/null
