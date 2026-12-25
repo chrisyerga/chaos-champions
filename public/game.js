@@ -73,6 +73,7 @@ function victory(multiplier = 1){
   const reward = 5 * multiplier;
   renown[power] += reward;
   wins[power]++;
+  advanceDaily("wins");
   if(cup) cup.shift();
   const champion=cup && !cup.length;
   if(champion){extra.cups++;extra.bonus+=100;saveExtra()}
@@ -284,6 +285,7 @@ machineButton.onclick=()=>{
     loading = 0;
     equip(slot);
     notice = "Crate · " + gun;
+    advanceDaily("crate");
   }else{
     perks[key]=true;
     if(key==="health"){hero.max=150;hero.hp+=50}
@@ -1269,7 +1271,14 @@ const sound = (() => {
   const done = document.createElement("button");
   done.textContent = "Done";
   done.onclick = () => dialog.close();
-  dialog.append(done);
+  const achievements = document.createElement("button");
+  achievements.textContent = "Achievement Book";
+  achievements.style.marginRight = "8px";
+  achievements.onclick = () => {
+    dialog.close();
+    achievementBook();
+  };
+  dialog.append(achievements, done);
   for (const container of [menuActions,panel.querySelector("div")]) {
     const button = document.createElement("button");
     button.textContent = "Settings";
@@ -1498,6 +1507,53 @@ function slots(){
     });
   }
   if(creation)hubAction("Edit "+creation.alias,()=>{hub.close();openBuilder()});
+}
+const dailyGoalPool = [
+  ["training", "Land training hits", 10],
+  ["wins", "Win Fighting battles", 2],
+  ["kills", "Defeat Survival zombies", 15],
+  ["waves", "Clear Survival waves", 3],
+  ["reloads", "Finish reloading in Survival", 3],
+  ["crate", "Roll a gun from the Wooden Crate", 1],
+  ["upgrades", "Upgrade a Survival gun", 1],
+  ["specials", "Use a specialty in Fighting", 2],
+];
+function dailyChallengeSet(date) {
+  const day = Math.floor(Date.parse(date) / 86400000);
+  return Array.from({ length: 5 }, (_, offset) => {
+    const [key, title, target] = dailyGoalPool[(day + offset) % dailyGoalPool.length];
+    return [key, title, target + (target > 1 ? day % 3 : 0)];
+  });
+}
+function dailyProgress(today = new Date().toISOString().slice(0, 10)) {
+  if (extra.daily?.date !== today) {
+    extra.daily = { date: today, counts: {}, paid: false, goals: dailyChallengeSet(today) };
+  }
+  // Keep today's original goals for saves made before the rotation was added.
+  extra.daily.goals ??= dailyGoalPool.slice(0, 5);
+  return extra.daily;
+}
+function advanceDaily(key) {
+  const daily = dailyProgress();
+  const goal = daily.goals.find(([id]) => id === key);
+  if (daily.paid || !goal || daily.counts[key] >= goal[2]) return;
+  daily.counts[key] = (daily.counts[key] || 0) + 1;
+  if (daily.goals.every(([id, , total]) => daily.counts[id] >= total)) {
+    daily.paid = true;
+    extra.bonus += 20;
+    updateWallet();
+  }
+  saveExtra();
+}
+function achievementBook() {
+  const daily = dailyProgress();
+  hubPage("Achievement Book");
+  note(daily.paid ? "Daily reward earned · +20 Renown" : "Complete all five goals to earn 20 Renown.");
+  for (const [key, title, total] of daily.goals) {
+    const count = daily.counts[key] || 0;
+    note(title + " · " + count + "/" + total + (count >= total ? " ✓" : ""));
+  }
+  note("Goals reset at midnight UTC.");
 }
 function rewards(){
   hubPage("Rewards · ★ "+balance());
@@ -2324,6 +2380,8 @@ function combo() {
     !enemies.length
   )
     return;
+  if (prayer && (power === david || power === moses)) return;
+  if (mode === "fight") advanceDaily("specials");
   if(power>=samson){
     newSpecial(hero,enemies[0]);comboLeft=30;refreshCombo();return;
   }
@@ -2381,6 +2439,8 @@ function play(m, tournament=false) {
   perks={};
   machineButton.hidden=true;
   breakLeft = 0;
+  extracting = false;
+  extractButton.hidden = true;
   skipBreak.hidden = true;
   last = performance.now();
   loading = 0;
@@ -2490,8 +2550,10 @@ function refreshStore() {
     "30s break before " + ((wave + 1) % 10 === 0 ? "boss wave " : "wave ") + (wave + 1);
 }
 function openStore() {
+  advanceDaily("waves");
   cameraButton.hidden = true;
   running = false;
+  extractButton.hidden = true;
   danceButton.hidden=true;
   skipBreak.hidden = true;
   machineButton.hidden = true;
@@ -2525,6 +2587,44 @@ deal("shieldDeal", 300, () => {
   shield = 50;
   brokenAt = null;
 });
+const extractionExit = { x: 320, y: 60 };
+let extracting = false;
+const extractButton = document.createElement("button");
+extractButton.hidden = true;
+extractButton.style.cssText = "position:fixed;top:160px;right:max(10px,env(safe-area-inset-right));font-size:16px;color:#8fffe1;background:#102b31;z-index:2";
+document.body.append(extractButton);
+function updateExtraction() {
+  extractButton.hidden = !(running && mode === "survive" && breakLeft && wave > 0 && wave % 10 === 0);
+  if (extractButton.hidden) return;
+  const caption = extracting ? "Exit · North wall" : "Extract · " + wave + " Renown";
+  if (extractButton.textContent !== caption) extractButton.textContent = caption;
+  extractButton.disabled = extracting;
+}
+extractButton.onclick = () => {
+  if (extractButton.hidden || extracting) return;
+  extracting = true;
+  updateBreak(30);
+  for (const [x, y] of [[175,205],[465,205],[320,150],[320,270]]) {
+    enemies.push(unit(x,y,35+wave*3,-1));
+  }
+  notice = "Extraction open · Reach the north wall";
+  until = time + 4;
+};
+function endExtraction() {
+  extracting = false;
+  enemies = [];
+}
+function drawExtraction() {
+  if (!extracting) return;
+  const p = project(extractionExit, 0);
+  if (p) {
+    const size = Math.min(p.k, 3);
+    oval(p.x,p.y,29*size,9*size,"#66ffcb");
+    label("EXIT",p.x,p.y-36*size,22,"#8fffe1");
+  }
+  const distance = Math.ceil(dist(hero, extractionExit));
+  label("Exit · " + distance + " away", W/2, 111, 18, "#8fffe1");
+}
 let breakLeft = 0;
 const skipBreak = document.createElement("button");
 skipBreak.hidden = true;
@@ -2536,11 +2636,15 @@ function updateBreak(seconds) {
   if (breakLeft < 1e-8) breakLeft = 0;
   skipBreak.hidden = !running || !breakLeft;
   cameraButton.hidden = !running || breakLeft > 0;
-  const caption = "Skip break · " + Math.ceil(breakLeft) + "s";
+  updateExtraction();
+  const caption = (extracting ? "Cancel · " : "Skip break · ") + Math.ceil(breakLeft) + "s";
   if (breakLeft && skipBreak.textContent !== caption) skipBreak.textContent = caption;
 }
 skipBreak.onclick = () => {
-  if (running && breakLeft) updateBreak(0);
+  if (running && breakLeft) {
+    if (extracting) endExtraction();
+    updateBreak(0);
+  }
 };
 $("continueWave").onclick = () => {
   if (supply.hidden) return;
@@ -2554,7 +2658,10 @@ $("continueWave").onclick = () => {
 };
 function fillMagazine() {
   const n = Math.min(reserve[weapon], capacity[weapon] - rounds[weapon]);
-  if (n) sound.play("loaded");
+  if (n) {
+    sound.play("loaded");
+    advanceDaily("reloads");
+  }
   rounds[weapon] += n;
   reserve[weapon] -= n;
 }
@@ -2677,6 +2784,7 @@ upgradeButton.onclick = () => {
   credits -= price;
   sound.play("purchase");
   upgrades[weapon]++;
+  advanceDaily("upgrades");
   notice = weapons[weapon] + " · +" + upgrades[weapon] * 25 + "% damage";
   until = time + 2;
   updateStation();
@@ -2819,6 +2927,7 @@ function finish(title, back = false) {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  extractButton.hidden = true;
   danceButton.hidden=true;
   skipBreak.hidden = true;
   machineButton.hidden = true;
@@ -2836,6 +2945,7 @@ function pauseGame() {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  extractButton.hidden = true;
   danceButton.hidden=true;
   skipBreak.hidden = true;
   machineButton.hidden = true;
@@ -2883,6 +2993,7 @@ function hit(a, d, src) {
   if (a === hero && hero.guardUntil > time) return;
   if (mode === "train") {
     if (a === hero) return;
+    advanceDaily("training");
     if(extra.hits<10){extra.hits++;saveExtra()}
     let old = level(power);
     if (old < maxLevel) {
@@ -3164,13 +3275,16 @@ function tick(dt, elapsed = dt) {
     }
     return;
   }
-  if(travel(dt)){danceStart=null;danceButton.hidden=true;return;}
+  if(travel(dt)){extractButton.hidden=true;danceStart=null;danceButton.hidden=true;return;}
   time += dt;
   if (loading > 0) {
     loading = Math.max(0, loading - elapsed);
     if (!loading) fillMagazine();
   }
-  if (breakLeft) updateBreak(breakLeft - elapsed);
+  if (breakLeft) {
+    updateBreak(breakLeft - elapsed);
+    if (!breakLeft && extracting) endExtraction();
+  }
   if (mode === "survive" && !breakLeft && !enemies.length) {
     wave++;
     if(wave>extra.best){extra.best=wave;saveExtra()}
@@ -3192,7 +3306,6 @@ function tick(dt, elapsed = dt) {
         e.x = hero.x < span / 2 ? span - 20 : 20;
         e.y = hero.y < depth / 2 ? depth : 90;
       }
-      if(wave%5===0 && j<2){e.dog=true;e.hp=e.max=Math.ceil(e.hp*.7)}
       enemies.push(e);
     }
   }
@@ -3241,7 +3354,7 @@ function tick(dt, elapsed = dt) {
         angle(e, hero),
         dt *
           (zone === 1 && onSnow(e) ? 0.52 : 1) *
-          (fight ? 110 : e.dog ? 195 : Math.min(155, 39 + wave * 6)),
+          (fight ? 110 : Math.min(155, 39 + wave * 6)),
       );
     if (e.cd <= 0 && d < (fight ? 300 : 42)) {
       if(fight && e.i>=samson && time>=(e.superAt??3))newSpecial(e,hero);
@@ -3277,6 +3390,7 @@ function tick(dt, elapsed = dt) {
     kills++;
     if (mode === "survive") {
       credits += 50;
+      advanceDaily("kills");
       sound.play("kill");
       effects.push({ x: e.x, y: e.y, life: 0.8, reward: 50 });
     }
@@ -3293,6 +3407,14 @@ function tick(dt, elapsed = dt) {
   }
   trackPet();
   updateDance();
+  if (extracting && hero.hp > 0 && dist(hero,extractionExit) < 36) {
+    extra.bonus += wave;
+    saveExtra();
+    updateWallet();
+    extracting = false;
+    finish("Extracted!<br><small>Wave " + wave + " · +" + wave + " Renown</small>");
+    return;
+  }
   if(hero.hp<=0 && perks.life){
     perks.life=false;hero.hp=hero.max;hero.guardUntil=time+3;
     notice="Revived · 3s protection";until=time+3;
@@ -4008,7 +4130,7 @@ function drawScene() {
     for (const a of enemies) if (a.aim) acidMarker(a.aim);
     for (const s of shots) if (s.acid) acidMarker(s.target);
   }
-  if (survival) drawShop();
+  if (survival) { drawShop(); drawExtraction(); }
   const actors = thirdPerson ? [...enemies, hero] : [...enemies];
   for (let a of actors.sort((a, b) => view(b.x, b.y)[1] - view(a.x, a.y)[1])) {
     if (a === hero) {
@@ -4017,7 +4139,6 @@ function drawScene() {
     }
     let p = project(a, 23);
     if (!p || Math.abs(p.x - W / 2) > W * 0.5 + 40 * p.k) continue;
-    if(a.dog){beast(p.x,p.y+12*p.k,Math.min(3,p.k),"#774458",true);continue}
     if (training || a.i===giant) {
       drawGoliath(a, p);
       if(!training)label(Math.ceil(a.hp)+" HP · "+Math.ceil(a.shield)+" Shield",p.x,Math.max(126,p.y-40*p.k),16,"#ffda72");
