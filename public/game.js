@@ -1618,7 +1618,7 @@ danceButton.onclick=()=>{
   danceStart=danceStart===null?time:null;
 };
 function updateDance(){
-  if (danceStart!==null && (time-danceStart>=4 || stick?.dx || stick?.dy ||
+  if (danceStart!==null && (time-danceStart>=10 || stick?.dx || stick?.dy ||
       keys.w || keys.a || keys.s || keys.d || hero.freeze>0 || prayer || tunnel || finale))
     danceStart=null;
   danceButton.hidden=!running||!extra.dance||!!(prayer||tunnel||finale);
