@@ -69,16 +69,17 @@ function beginCup(){
   while(cup.length<10) cup.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
   play("fight",true);
 }
-function victory(){
-  renown[power]+=5;
+function victory(multiplier = 1){
+  const reward = 5 * multiplier;
+  renown[power] += reward;
   wins[power]++;
   if(cup) cup.shift();
   const champion=cup && !cup.length;
   if(champion){extra.cups++;extra.bonus+=100;saveExtra()}
   saveProgress();
   updateWallet();
-  finish(champion?"Champion!<br><small>+100 Renown bonus · +5 for the win</small>":
-    "Victory!<br><small>+5 Renown · +1% damage · "+(cup ? (10-cup.length)+"/10 wins" : balance()+" available")+"</small>");
+  finish(champion?"Champion!<br><small>+100 Renown bonus · +" + reward + " for the win</small>":
+     "Victory!<br><small>+" + reward + " Renown · +1% damage · "+(cup ? (10-cup.length)+"/10 wins" : balance()+" available")+"</small>");
   if(cup && cup.length){
     $("again").textContent="Next · "+names[cup[0]];
     $("again").onclick=()=>play("fight",true);
@@ -1626,8 +1627,51 @@ function finishVictoryDance() {
   danceStart = null;
   victory();
 }
+function spinRenownWheel() {
+  const multipliers = [1, 2, 1, 3, 2, 5];
+  const index = Math.floor(Math.random() * multipliers.length);
+  const multiplier = multipliers[index];
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", "Renown multiplier wheel");
+  dialog.style.cssText = "background:#17152f;color:white;border:2px solid #ffdc35;border-radius:18px;text-align:center;max-height:90dvh";
+  dialog.innerHTML = `<div>Renown Wheel</div>
+    <div aria-hidden="true" style="color:#ffdc35">▼</div>
+    <div style="position:relative;width:min(62vw,48dvh,220px);aspect-ratio:1;margin:0 auto 12px;border-radius:50%;background:conic-gradient(from -30deg,#4d368e 60deg,#13616d 0 120deg,#61499c 0 180deg,#8c315f 0 240deg,#13616d 0 300deg,#86510d 0)">
+      ${multipliers.map((value, i) => {
+        const angle = i * Math.PI / 3;
+        return `<span style="position:absolute;top:${50-34*Math.cos(angle)}%;left:${50+34*Math.sin(angle)}%;transform:translate(-50%,-50%)">${value}×</span>`;
+      }).join("")}
+    </div>
+    <output aria-live="polite">Spinning…</output>
+    <button style="display:block;margin:12px auto 0" disabled>Results</button>`;
+  victory(multiplier);
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), {once:true});
+  dialog.showModal();
+  const wheel = dialog.querySelector("div[style*='conic-gradient']");
+  const button = dialog.querySelector("button");
+  button.onclick = () => dialog.close();
+  const turn = `rotate(${1440 - index * 60}deg)`;
+  const reveal = () => {
+    dialog.querySelector("output").textContent = `${multiplier}× · +${5 * multiplier} Renown`;
+    button.disabled = false;
+    if (dialog.open) button.focus();
+  };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !wheel.animate) {
+    wheel.style.transform = turn;
+    reveal();
+  } else {
+    wheel.animate([{transform:"rotate(0deg)"},{transform:turn}],
+      {duration:1800,easing:"cubic-bezier(.15,.65,.2,1)",fill:"forwards"}).onfinish = reveal;
+  }
+}
 danceButton.onclick=()=>{
-  if (running && victoryDance) return finishVictoryDance();
+  if (running && victoryDance) {
+    victoryDance = false;
+    danceStart = null;
+    spinRenownWheel();
+    return;
+  }
   if(!running||!extra.dance||prayer||tunnel||finale)return;
   danceStart=danceStart===null?time:null;
 };
