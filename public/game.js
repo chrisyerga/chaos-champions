@@ -805,9 +805,11 @@ function choose(i) {
   button.hidden = level(i) !== maxLevel;
   button.onclick = () => {
     if (level(i) !== maxLevel) return;
-    if (!confirm(`Rebirth ${names[i]}? Reset to level 1 and keep all Renown. Gain +50% permanent base damage. Each level will take ${hitsPerLevel(i) + 5} hits.`)) return;
+    if (!confirm(`Rebirth ${names[i]}? Reset to level 1 and keep all Renown. Gain 15 Renown and +50% permanent base damage. Each level will take ${hitsPerLevel(i) + 5} hits.`)) return;
     levels[i] = 0;
     rebirths[i]++;
+    renown[i] += 15;
+    updateWallet();
     saveProgress();
     start(false);
   };
