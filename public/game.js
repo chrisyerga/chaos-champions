@@ -2020,10 +2020,10 @@ function tick(dt, elapsed = dt) {
     s.x += dt * s.s * Math.cos(s.t);
     s.y += dt * s.s * Math.sin(s.t);
     let targets = s.src === hero ? enemies : [hero];
-    if (targets.some((e) => dist(e, s) < (e.boss ? 36 : 20) + s.r)) {
+    if (targets.some((e) => dist(e, s) < (e.boss || mode === "train" ? 36 : 20) + s.r)) {
       ring(s, s.blast || 21, s.col);
       for (let e of targets)
-        if (dist(e, s) < (s.blast || (e.boss ? 36 : 20) + s.r)) {
+        if (dist(e, s) < (s.blast || (e.boss || mode === "train" ? 36 : 20) + s.r)) {
           elementalHit(e, s.d, s.src, s.element);
           if (s.ice) e.freeze = 0.5;
         }
@@ -2646,6 +2646,51 @@ function draw() {
   if (prayer) thirdPerson = true;
   try { drawScene(); } finally { thirdPerson = selectedView; }
 }
+// Goliath's local origin is between his boots.
+function drawGoliath(a, p) {
+  const feet = Math.min(H * 0.78, horizon + eyeHeight * p.k);
+  const size = Math.min(2.4 * p.k, W / 84, Math.max(1, feet - 110) / 70);
+  const bronze = a.flash > 0 ? "#fff6cc" : a.freeze > 0 ? "#84eaff" : "#bb7135";
+  const gold = "#ffda79", iron = "#393042", beard = "#422335";
+  c.save();
+  c.translate(p.x, feet);
+  c.scale(size, size);
+  oval(0, 0, 28, 4, "#100d2477");
+  shape("#8d2738", -16,-39, 15,-39, 23,-4, -22,-5);
+  for (const d of [-1,1]) {
+    oval(9*d,-10,6,10,bronze);
+    oval(10*d,-3,8,4,iron);
+    oval(18*d,-30,6,11,"#b96039");
+    oval(16*d,-39,10,7,bronze);
+    oval(17*d,-40,6,2,gold);
+  }
+  shape(bronze,-17,-40,17,-40,12,-18,-12,-18);
+  for (let row=0;row<3;row++)
+    for (let x=-9;x<=9;x+=6) oval(x,-35+row*5,3.6,3,gold);
+  shape(iron,-13,-21,13,-21,16,-14,-16,-14);
+  oval(0,-18,4,4,gold);
+  // Long spear and round shield.
+  shape("#915032",-27,-2,-24,-2,-24,-56,-27,-56);
+  shape("#e3f2ff",-30,-54,-25,-69,-21,-54,-25,-50);
+  oval(-25,-26,5,5,"#b96039");
+  oval(20,-24,15,16,gold);
+  oval(20,-24,12,13,"#832e3a");
+  shape(bronze,20,-36,24,-28,31,-24,24,-20,20,-12,16,-20,9,-24,16,-28);
+  oval(20,-24,4,4,gold);
+  c.translate(0, a.flash > 0 ? -2 : Math.sin(time*2)*0.7);
+  oval(0,-48,14,13,beard);
+  oval(0,-49,12,9,"#cf8653");
+  shape(beard,-12,-46,0,-43,12,-46,9,-36,0,-31,-9,-36);
+  for(const d of [-1,1]) {
+    oval(d*5,-48,3,2,"white");
+    oval(d*5,-48,1,1,iron);
+    shape(beard,d*10,-54,d*2,-51,d*2,-49,d*10,-51);
+  }
+  shape("#d14438",-4,-58,-6,-67,7,-68,3,-57);
+  shape(bronze,-15,-51,-11,-60,0,-64,11,-60,15,-51,0,-53);
+  shape(gold,-3,-61,3,-61,1,-46,-1,-46);
+  c.restore();
+}
 function drawScene() {
   let survival = mode === "survive",
     training = mode === "train";
@@ -2663,6 +2708,10 @@ function drawScene() {
     }
     let p = project(a, 23);
     if (!p || Math.abs(p.x - W / 2) > W * 0.5 + 40 * p.k) continue;
+    if (training) {
+      drawGoliath(a, p);
+      continue;
+    }
     let s = Math.min(p.k, W / 56, H / 89);
     oval(p.x, horizon + (eyeHeight - 1) * p.k, 20 * s, 5 * s, "#100d2477");
     if (a.boss) {
@@ -2709,13 +2758,10 @@ function drawScene() {
       -1,
     );
     let y = Math.max(74, thirdPerson ? p.y - 41 * s : horizon - 26 * s);
-    if (training) label("Target", p.x, y, 17);
-    else {
-      c.fillStyle = "#241c30";
-      c.fillRect(p.x - 25, y, 50, 6);
-      c.fillStyle = "#ff5954";
-      c.fillRect(p.x - 25, y, (50 * a.hp) / a.max, 6);
-    }
+    c.fillStyle = "#241c30";
+    c.fillRect(p.x - 25, y, 50, 6);
+    c.fillStyle = "#ff5954";
+    c.fillRect(p.x - 25, y, (50 * a.hp) / a.max, 6);
   }
   for (let a of shots) {
     if (a.acid) {
@@ -2863,7 +2909,7 @@ function drawScene() {
       : names[power] +
           "  Lv " +
           level(power) +
-          (training ? "  •  Training" : "   vs   " + names[rival]),
+          (training ? "  •  Training vs Goliath" : "   vs   " + names[rival]),
     W / 2 - 20,
     24,
     21,
