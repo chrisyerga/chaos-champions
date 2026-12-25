@@ -55,7 +55,7 @@ names.push("Samson","Noah","Goliath");
 moves.push("Quake","Flood + animals","Giant smash");
 colors.push("#ffb563","#78ffcc","#e4a656");
 const roster = names.map((_,i)=>i).filter(i=>i!==custom);
-const extra = {hits:0,best:0,cups:0,bonus:0,claimed:[],designs:[],slot:0,gear:[],pet:0,camo:0,aura:0,dance:0};
+const extra = {hits:0,best:0,cups:0,bonus:0,claimed:[],designs:[],slot:0,gear:[],pet:0,camo:0,aura:0,dance:0,extractionRecords:{}};
 try { Object.assign(extra,JSON.parse(localStorage.chaosExtra || "{}")); } catch {}
 if(creation) extra.designs[extra.slot]=creation;
 function saveExtra(){
@@ -440,6 +440,8 @@ function pickMap() {
       m.tip +
       '</small><small style="font-size:clamp(11px,1.6vh,14px)">' +
       m.gear.join(" · ") +
+      '</small><small style="color:#8fffe1">Best extraction · ' +
+      (extra.extractionRecords[m.name] ? "Wave " + extra.extractionRecords[m.name] : "None yet") +
       "</small>";
     btn.onclick = () => {
       zone = i;
@@ -3408,11 +3410,15 @@ function tick(dt, elapsed = dt) {
   trackPet();
   updateDance();
   if (extracting && hero.hp > 0 && dist(hero,extractionExit) < 36) {
+    const mapName = zones[zone].name;
+    const newRecord = wave > (extra.extractionRecords[mapName] || 0);
+    if (newRecord) extra.extractionRecords[mapName] = wave;
     extra.bonus += wave;
     saveExtra();
     updateWallet();
     extracting = false;
-    finish("Extracted!<br><small>Wave " + wave + " · +" + wave + " Renown</small>");
+    finish("Extracted!<br><small>Wave " + wave + " · +" + wave + " Renown" +
+      (newRecord ? "<br>New map record!" : "") + "</small>");
     return;
   }
   if(hero.hp<=0 && perks.life){
