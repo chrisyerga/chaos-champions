@@ -180,7 +180,7 @@ function setupSurvivalLook() {
 function pickMap() {
   picker.hidden = false;
   picker.innerHTML =
-    '<div style="width:min(94vw,660px)"><div style="font-size:clamp(25px,5vh,42px)">Choose a Survival map</div><div style="display:flex;align-items:center;justify-content:center"><canvas id="lookPreview" width="180" height="140" style="width:min(22vw,96px)"></canvas><label style="width:min(65vw,310px)">Survival skin<select id="survivalLook" style="display:block;width:100%;background:#25194b;color:white;border:2px solid #ffda47;border-radius:9px;font:bold 16px system-ui;padding:7px"></select><small>Appearance only · No superpowers</small></label></div><div id="maps"></div><button onclick="location.reload()">Back</button> &nbsp; Boss every 10 waves</div>';
+    '<div style="width:min(94vw,660px)"><div style="font-size:clamp(25px,5vh,42px)">Choose a Survival map</div><div style="display:flex;align-items:center;justify-content:center"><canvas id="lookPreview" width="180" height="140" style="width:min(22vw,96px)"></canvas><label style="width:min(65vw,310px)">Survival skin<select id="survivalLook" style="display:block;width:100%;background:#25194b;color:white;border:2px solid #ffda47;border-radius:9px;font:bold 16px system-ui;padding:7px"></select><small>Appearance only · No superpowers</small></label></div><div id="maps"></div><button onclick="location.reload()">Back</button> &nbsp; Boss every 10 waves<small>Gun upgrades · East wall · From 2,500 credits</small></div>';
   setupSurvivalLook();
   $("maps").style.cssText =
     "display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2vh auto";
@@ -1648,6 +1648,7 @@ function play(m) {
     shield = 0;
     brokenAt = null;
     credits = 0;
+    upgrades = [0, 0, 0, 0];
     owned = [true, false, false, false, false];
     notice = "Move to a wall weapon, then tap its button";
     until = 6;
@@ -1703,6 +1704,7 @@ function refreshStore() {
 function openStore() {
   cameraButton.hidden = true;
   running = false;
+  upgradeButton.hidden = true;
   reloadBtn.hidden = pauseBtn.hidden = bar.hidden = true;
   shots = [];
   effects = [];
@@ -1810,7 +1812,7 @@ function statusBar(survival, training) {
   const x = left + width * 0.61 + 20;
   if (survival && weapon !== 4) {
     let low = rounds[weapon] <= capacity[weapon] * 0.25;
-    label(weapons[weapon], x - 24, 47, 16, "white", width * 0.36 - 12);
+    label(weapons[weapon] + (upgrades[weapon] ? " +" + upgrades[weapon] : ""), x - 24, 47, 16, "white", width * 0.36 - 12);
     label(
       rounds[weapon] + " / " + capacity[weapon],
       left + width - 32,
@@ -1829,6 +1831,61 @@ function statusBar(survival, training) {
       47,
       16,
     );
+}
+const gunStation = { x: 640, y: 350 };
+let upgrades = [];
+const upgradeButton = document.createElement("button");
+upgradeButton.hidden = true;
+upgradeButton.style.cssText =
+  "position:fixed;top:113px;left:50%;transform:translateX(-50%);width:min(230px,60vw);padding:6px;background:#102b31;border-color:#55ffcb;color:#8fffe1;font-size:17px;z-index:1";
+document.body.append(upgradeButton);
+function upgradePrice(i) {
+  return 2500 + 100 * upgrades[i];
+}
+function atStation() {
+  return running && mode === "survive" && dist(hero, gunStation) < 100;
+}
+function updateStation() {
+  upgradeButton.hidden = !atStation();
+  if (upgradeButton.hidden) return;
+  const melee = weapon === 4;
+  const text = melee ? "Equip a ranged weapon" :
+    `${weapons[weapon]} · +25% damage\n${upgradePrice(weapon)} credits`;
+  if (upgradeButton.textContent !== text) upgradeButton.textContent = text;
+  upgradeButton.disabled = melee || credits < upgradePrice(weapon);
+  upgradeButton.style.color = upgradeButton.disabled ? "#b4bbcc" : "#8fffe1";
+}
+upgradeButton.style.whiteSpace = "pre-line";
+upgradeButton.onclick = () => {
+  if (!atStation() || weapon === 4 || !owned[weapon]) return;
+  const price = upgradePrice(weapon);
+  if (credits < price) return;
+  credits -= price;
+  upgrades[weapon]++;
+  notice = weapons[weapon] + " · +" + upgrades[weapon] * 25 + "% damage";
+  until = time + 2;
+  updateStation();
+};
+function drawGunStation() {
+  const p = project(gunStation, 37);
+  if (!p) return;
+  c.save();
+  c.translate(p.x,p.y);
+  const size = Math.min(2, Math.max(0.54, p.k));
+  c.scale(size,size);
+  const mint = "#55ffcb";
+  c.fillStyle = "#101528";
+  c.fillRect(-48,-41,96,78);
+  c.strokeStyle = mint;
+  c.lineWidth = 3;
+  c.strokeRect(-48,-41,96,78);
+  c.fillStyle = "#28515a";
+  for (const x of [-42,32]) c.fillRect(x,-34,10,40);
+  for (const y of [-33,-19])
+    shape(mint,-21,y+12,0,y,21,y+12,21,y+19,0,y+7,-21,y+19);
+  label("UPGRADE",0,16,17,mint);
+  label(weapon === 4 ? "GUNS" : upgradePrice(weapon) + " cr",0,32,14,"white");
+  c.restore();
 }
 const prices = [0, 300, 600, 1200, 200];
 function rack(i) {
@@ -1859,6 +1916,7 @@ function equip(i) {
   updateShop();
 }
 function updateShop() {
+  updateStation();
   Array.from(bar.children).forEach((b, j) => {
     let ready = !owned[j] && near(j) && credits >= prices[j];
     let short = shortName(j);
@@ -1878,6 +1936,7 @@ function updateShop() {
   });
 }
 function drawShop() {
+  drawGunStation();
   updateShop();
   for (let i = 1; i <= 4; i++) {
     let p = project(rack(i), 42);
@@ -1943,6 +2002,7 @@ function finish(title, back = false) {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  upgradeButton.hidden = true;
   pauseBtn.hidden = true;
   bar.innerHTML = "";
   if (back) return start(false);
@@ -1956,6 +2016,7 @@ function pauseGame() {
   reloadBtn.hidden = true;
   cameraButton.hidden = true;
   running = false;
+  upgradeButton.hidden = true;
   panel.hidden = false;
   $("result").textContent = "Paused";
   $("again").textContent = "Resume";
@@ -2167,7 +2228,7 @@ function attack() {
       t: t + j * 0.14,
       s: zone === 2 && weapon === 3 ? 840 : weapon === 3 ? 340 : 560,
       r: weapon === 3 ? 10 : 5,
-      d: kit.damage[weapon],
+      d: kit.damage[weapon] * (1 + upgrades[weapon] * 0.25),
       element: weapon ? zone : 0,
       src: hero,
       col:
