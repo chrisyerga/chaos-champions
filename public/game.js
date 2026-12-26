@@ -1137,7 +1137,7 @@ buildButton.style.margin = "5px 0";
 titleGroup.append(menuActions);
 menuActions.append(buildButton);
 const sound = (() => {
-  let context, music, effects, noise, next = 0, step = 0, lastKill = -1;
+  let context, music, effects, noise, next = 0, step = 0, lastKill = -1, lastOuch = -1;
   const prefs = { music: true, effects: true };
   try {
     for (const key of Object.keys(prefs))
@@ -1246,11 +1246,43 @@ const sound = (() => {
       next += 0.25;
     }
   }
+  function ouch(at) {
+    // Sweep the vowel from “ah” to “oo”, then add the short “ch” release.
+    const source = context.createOscillator();
+    source.type = "sawtooth";
+    source.frequency.setValueAtTime(205, at);
+    source.frequency.exponentialRampToValueAtTime(127, at + 0.21);
+    for (const [from, to, volume] of [[760, 340, 0.55], [1280, 840, 0.29], [2450, 2250, 0.1]]) {
+      const formant = context.createBiquadFilter();
+      formant.type = "bandpass";
+      formant.Q.value = 5;
+      formant.frequency.setValueAtTime(from, at);
+      formant.frequency.exponentialRampToValueAtTime(to, at + 0.18);
+      const envelope = context.createGain();
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(volume, at + 0.026);
+      envelope.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+      source.connect(formant);
+      formant.connect(envelope);
+      envelope.connect(effects);
+    }
+    source.start(at);
+    source.stop(at + 0.22);
+    voice(effects, at + 0.19, "noise", 6500, 2200, 0.085, 0.28);
+  }
   function play(event, gun=0) {
     if (!prefs.effects || context?.state !== "running" || document.hidden) return;
     const now = context.currentTime;
     const hit = (delay,...args) => voice(effects,now+delay,...args);
-    if (event === "shot") {
+    if (event === "ouch" || event === "grunt") {
+      if (now - lastOuch < 0.25) return;
+      lastOuch = now;
+      if (event === "grunt") {
+        hit(0, "triangle", 142, 72, 0.18, 0.5);
+        hit(0, "sawtooth", 113, 67, 0.16, 0.12);
+        hit(0.018, "noise", 1050, 285, 0.14, 0.19);
+      } else ouch(now);
+    } else if (event === "shot") {
       const length = [0.24,0.14,0.4,0.65][gun];
       hit(0,"noise",[5800,7800,4600,2200][gun],150,length,0.55);
       hit(0,"triangle",[240,310,175,115][gun],36,length,0.5);
@@ -3030,6 +3062,7 @@ function hit(a, d, src) {
   } else {
     if (mode === "survive" && a === hero) {
       const absorbed = Math.min(d, shield);
+      if (d > 0) sound.play(absorbed > 0 ? "grunt" : "ouch");
       shield -= absorbed;
       if (absorbed > 0 && shield === 0) brokenAt = time;
       d -= absorbed;
