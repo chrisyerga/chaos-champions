@@ -1138,6 +1138,8 @@ titleGroup.append(menuActions);
 menuActions.append(buildButton);
 const sound = (() => {
   let context, music, effects, noise, next = 0, step = 0, lastKill = -1, lastOuch = -1;
+  // Trimmed CC0 recordings by Sadiquecat, Freesound sound 818952.
+  const hitClips = {};
   const prefs = { music: true, effects: true };
   try {
     for (const key of Object.keys(prefs))
@@ -1165,6 +1167,12 @@ const sound = (() => {
         const data = noise.getChannelData(0);
         for (let i=0;i<data.length;i++) data[i] = Math.random()*2-1;
         apply();
+        for (const name of ["ouch", "grunt"]) {
+          const clip = new window.Audio("survival-" + name + ".wav");
+          clip.preload = "auto";
+          context.createMediaElementSource(clip).connect(effects);
+          hitClips[name] = clip;
+        }
       } catch { context = null; return; }
     }
     if (context.state !== "running") context.resume().catch(() => {});
@@ -1277,7 +1285,11 @@ const sound = (() => {
     if (event === "ouch" || event === "grunt") {
       if (now - lastOuch < 0.25) return;
       lastOuch = now;
-      if (event === "grunt") {
+      const clip = hitClips[event];
+      if (clip && clip.readyState >= 2) {
+        clip.currentTime = 0;
+        clip.play().catch(() => {});
+      } else if (event === "grunt") {
         hit(0, "triangle", 142, 72, 0.18, 0.5);
         hit(0, "sawtooth", 113, 67, 0.16, 0.12);
         hit(0.018, "noise", 1050, 285, 0.14, 0.19);
