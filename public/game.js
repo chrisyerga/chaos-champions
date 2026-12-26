@@ -1200,11 +1200,35 @@ const sound = (() => {
   const bass = [110,87.31,130.81,98,110,87.31,146.83,98];
   const melody = [659,0,523,587,0,440,0,523, 440,0,392,0,349,0,440,0,
     523,0,659,0,784,659,0,587, 392,0,494,0,587,0,0,0];
-  function tick() {
+  const bossRiff = [55,55,0,65.41,55,0,82.41,65.41,49,49,0,58.27,49,65.41,0,73.42];
+  let bossTheme = false;
+  function bossBeat(at, beat) {
+    const root = bossRiff[beat % bossRiff.length];
+    if (root) {
+      voice(music, at, "triangle", root, root, 0.23, 0.42);
+      voice(music, at, "sawtooth", root * 2, root * 2, 0.13, 0.12);
+      if (beat % 4 === 3) voice(music, at, "square", root * 8, root * 8, 0.14, 0.047);
+    }
+    if (beat % 4 === 0 || beat % 8 === 6) voice(music, at, "sine", 150, 39, 0.18, 0.48);
+    if (beat % 4 === 2) voice(music, at, "noise", 4800, 800, 0.13, 0.23);
+    if (beat % 2) voice(music, at, "noise", 9300, 4100, 0.045, 0.075);
+  }
+  function tick(bossWave) {
     if (!prefs.music || context?.state !== "running" || document.hidden) return;
     const now = context.currentTime;
+    if (bossTheme !== bossWave) {
+      bossTheme = bossWave;
+      step = 0;
+      next = now + 0.025;
+    }
     if (next < now) next = now+0.01;
     while (next < now+0.14) {
+      if (bossTheme) {
+        bossBeat(next, step);
+        step = (step + 1) % 32;
+        next += 0.205;
+        continue;
+      }
       const beat = step%8, root = bass[Math.floor(step/8)];
       const note = melody[step%32];
       if (beat%2 === 0) {
@@ -4470,7 +4494,7 @@ onkeydown = (e) => {
 onkeyup = (e) => (keys[e.key.toLowerCase()] = false);
 let last = 0;
 function frame(t) {
-  sound.tick();
+  sound.tick(running && mode === "survive" && wave > 0 && wave % 10 === 0 && !breakLeft && enemies.length > 0);
   if (running) {
     const elapsed = Math.max(0, (t - last) / 1000);
     tick(Math.min(0.04, elapsed), elapsed);
