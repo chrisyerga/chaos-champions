@@ -51,9 +51,10 @@ moves.push(creation?.ability || "");
 colors.push(creation?.suit || "#a464ff");
 // Expansion progress uses separate keys so older fighter IDs stay stable.
 const samson = names.length, noah = samson+1, giant = noah+1;
-names.push("Samson","Noah","Goliath");
-moves.push("Quake","Flood + animals","Giant smash");
-colors.push("#ffb563","#78ffcc","#e4a656");
+const striped = giant + 1;
+names.push("Samson","Noah","Goliath","Striped Hero");
+moves.push("Quake","Flood + animals","Giant smash","Rockets + Pixel Break");
+colors.push("#ffb563","#78ffcc","#e4a656","#e9e3da");
 const roster = names.map((_,i)=>i).filter(i=>i!==custom);
 const extra = {hits:0,best:0,cups:0,bonus:0,claimed:[],designs:[],slot:0,gear:[],pet:0,camo:0,aura:0,dance:0,extractionRecords:{}};
 try { Object.assign(extra,JSON.parse(localStorage.chaosExtra || "{}")); } catch {}
@@ -1389,6 +1390,26 @@ const styles = {
   Classic: null, Knight: "#cad9ff", Phantom: "#46296e", Solar: "#ffbe38",
   Glacier: "#82f6ff", Inferno: "#ff592e", Circuit: "#50ffc3",
 };
+function drawStripedHero(back) {
+  const shirt = "#e9e3da", shirtStripeColor = "#aaa59d", skin = "#d89479";
+  for (const side of [-1, 1]) {
+    oval(7 * side, 16, 6, 4, "#292442");
+    shape(shirt, 9 * side, -1, 20 * side, 0, 18 * side, 11, 9 * side, 11);
+    oval(15 * side, 11, 4, 3, skin);
+  }
+  shape(shirt, -12,-4,12,-4,14,13,-14,13);
+  for (let x = -10; x <= 10; x += 4) shape(shirtStripeColor,x,-3,x+1,-3,x+1,13,x,13);
+  shape("#faf5ec",-9,-5,0,-1,-4,4);
+  shape("#faf5ec",9,-5,0,-1,4,4);
+  oval(0,-15,13,14,back ? "#817568" : skin);
+  shape("#a59a8b",-13,-20,-11,-27,-4,-32,6,-32,13,-27,14,-18,8,-23,2,-26,-5,-23);
+  shape("#d1c6b6",-12,-25,-4,-31,6,-31,0,-28,-7,-24);
+  if (!back) {
+    for (const x of [-5,5]) oval(x,-16,1.6,1.4,"#342335");
+    shape("#74373b",-6,-10,6,-10,4,-6,0,-5,-4,-6);
+    shape("#fff8ed",-5,-10,5,-10,3,-8,-3,-8);
+  }
+}
 function suitDetails(d) {
   const trim = styles[d.style];
   if (!trim) return;
@@ -1477,6 +1498,7 @@ function openBuilder(newSlot = null) {
     <button type="button" id="deleteHero" style="grid-column:1/-1;color:#ffacac;border-color:#df6679" ${creation && typeof newSlot !== "number" ? "" : "hidden"}>Delete Hero</button>
   </form>`;
   const form = builder.querySelector("form");
+  if (initial.style === "Striped Shirt") initial.style = "Classic";
   for (const key of Object.keys(initial)) form.elements.namedItem(key).value = initial[key];
   const read = () => Object.fromEntries(new FormData(form));
   const status = form.querySelector("output");
@@ -1902,6 +1924,7 @@ function shopPortrait(canvas, i) {
     c.scale(2.1,2.1);
     if (i === david) shepherd(0,0,1,1,colors[i],false);
     else if (i === moses) drawMoses(0,0,1,false,0);
+    else if (i === striped) drawStripedHero(false);
     else {
       fighter(0,0,1,skins[outfits[i]][2] || colors[i],false,1,i===7);
       skinMark(outfits[i]);
@@ -2020,6 +2043,8 @@ function showSkins(mine = false, i = power) {
   if (!wardrobe.open) wardrobe.showModal();
 }
 shopButton.onclick = () => showSkins();
+const fightingHeroCount = menu.querySelector("section button small");
+if (fightingHeroCount) fightingHeroCount.textContent = roster.length + " heroes";
 function start(survival) {
   menu.hidden = true;
   panel.hidden = true;
@@ -2126,7 +2151,8 @@ function unit(x, y, hp, i) {
 let comboButton, comboLeft, comboHits, nextHit;
 function refreshCombo() {
   const seconds = Math.ceil(comboLeft);
-  const caption = power>=samson ? moves[power]+(seconds?" "+seconds+"s":"") : power === custom && creation.specialty && creation.specialty !== "Combo ×3"
+  const caption = power === striped ? "Pixel Break" + (seconds ? " " + seconds + "s" : "")
+    : power>=samson && power<=giant ? moves[power]+(seconds?" "+seconds+"s":"") : power === custom && creation.specialty && creation.specialty !== "Combo ×3"
     ? creation.specialty + (seconds ? " " + seconds + "s" : "")
     : power === moses ? (seconds ? "Sea " + seconds + "s" : "Sea Strike") : power === david ? (seconds ? "Pray " + seconds + "s" : "Pray") : seconds ? "Combo " + seconds + "s" : "Combo ×3";
   if (comboButton.textContent !== caption) comboButton.textContent = caption;
@@ -2135,6 +2161,7 @@ function refreshCombo() {
 }
 // Combo choreography is visual only. Hit timing still runs in tick().
 const comboUses = names.map(() => 0);
+let codingCombo = null;
 let comboStart = -Infinity,
   styleIndex = 0;
 function comboPose() {
@@ -2439,6 +2466,41 @@ function divineHand() {
   oval(0,-2,12,29,light);
   c.restore();
 }
+function drawCodingCombo() {
+  const age = time - codingCombo.start;
+  const lid = Math.min(1, age / 0.55);
+  const dissolve = Math.max(0, Math.min(1, (age - 1.05) / 1.35));
+  c.save();
+  c.globalAlpha = 1 - dissolve;
+  c.translate(0, 4);
+  drawStripedHero(false);
+  c.restore();
+
+  if (dissolve > 0) {
+    const palette = ["#e9e3da", "#d89479", "#8fffe1", "#a59a8b"];
+    for (let i = 0; i < 48; i++) {
+      const x = (i % 8) * 4 - 14;
+      const y = Math.floor(i / 8) * 7 - 30;
+      const scatter = dissolve * (8 + (i % 7) * 5);
+      c.fillStyle = palette[i % palette.length];
+      c.fillRect(x + Math.sin(i * 11) * scatter, y - scatter, 2.5, 2.5);
+    }
+  }
+
+  c.save();
+  c.scale(1.25,1.25);
+  shape("#aaa9c3", -13,9,13,9,18,14,-18,14);
+  c.fillStyle = "#242744";
+  c.fillRect(-13, 9 - 18*lid, 26, 18*lid);
+  if (lid === 1) {
+    c.fillStyle = "#70ffcf";
+    for (let row = 0; row < 4; row++)
+      c.fillRect(-10 + row%2*3, -6 + row*3, 5 + (Math.floor(age*13)+row*3)%13, 1);
+    if (dissolve === 0) for (const side of [-1,1])
+      oval(side*9, 9 + Math.sin(age*24+side)*1.8, 3, 2, "#d89479");
+  }
+  c.restore();
+}
 function combo() {
   if (victoryDance) return;
   danceStart=null;
@@ -2452,7 +2514,13 @@ function combo() {
     return;
   if (prayer && (power === david || power === moses)) return;
   if (mode === "fight") advanceDaily("specials");
-  if(power>=samson){
+  if (power === striped) {
+    codingCombo = { start: time, hit: false };
+    comboLeft = 30;
+    refreshCombo();
+    return;
+  }
+  if(power>=samson && power<=giant){
     newSpecial(hero,enemies[0]);comboLeft=30;refreshCombo();return;
   }
   if (power === david || power === moses) {
@@ -2503,6 +2571,7 @@ cameraButton.onclick = () => {
   } catch {}
 };
 function play(m, tournament=false) {
+  codingCombo = null;
   victoryDance = false;
   if(!tournament)cup=null;
   finale=miracle=tunnel=null;
@@ -3098,7 +3167,11 @@ function special(a, b) {
     col = colors[i],
     t = angle(a, b);
   if (a !== hero) a.cd = 2.1;
-  if(i>=samson){
+  if (i === striped) {
+    shots.push({x:a.x,y:a.y,t,src:a,s:430,r:9,d:32*k,col:"#ff9d44",blast:62,rocket:true});
+    return;
+  }
+  if(i>=samson && i<=giant){
     if(i===noah)shots.push({x:a.x,y:a.y,t,src:a,s:500,r:12,d:28*k,col});
     else{
       move(a,t,Math.max(0,dist(a,b)-55));
@@ -3199,7 +3272,7 @@ function special(a, b) {
   hit(b, [30, 18, 27, 24, 32, 15, 21, 28][i] * k, a);
 }
 function attack() {
-  if (victoryDance) return;
+  if (victoryDance || codingCombo) return;
   danceStart=null;
   if(tunnel||finale)return;
   if (hero.cd > 0 || hero.freeze > 0 || !enemies.length) return;
@@ -3388,7 +3461,7 @@ function tick(dt, elapsed = dt) {
   }
   let x = stick?.dx || +!!keys.d - !!keys.a,
     y = stick?.dy || +!!keys.s - !!keys.w;
-  if ((x || y) && hero.freeze <= 0 && prayer?.caster !== hero)
+  if ((x || y) && hero.freeze <= 0 && prayer?.caster !== hero && !codingCombo)
     move(
       hero,
       yaw + Math.atan2(x, -y),
@@ -3408,6 +3481,15 @@ function tick(dt, elapsed = dt) {
     }
     refreshCombo();
     updatePrayer();
+    if (codingCombo) {
+      const age = time - codingCombo.start;
+      if (age >= 2.4 && !codingCombo.hit && enemies[0]) {
+        codingCombo.hit = true;
+        hit(enemies[0], 62, hero);
+        ring(enemies[0], 105, "#8fffe1");
+      }
+      if (age >= 3.1) codingCombo = null;
+    }
   }
   for (let e of enemies) {
     if (mode === "train" || prayer?.caster === e || e.freeze > 0 || e.hp <= 0) continue;
@@ -3428,7 +3510,7 @@ function tick(dt, elapsed = dt) {
           (fight ? 110 : Math.min(155, 39 + wave * 6)),
       );
     if (e.cd <= 0 && d < (fight ? 300 : 42)) {
-      if(fight && e.i>=samson && time>=(e.superAt??3))newSpecial(e,hero);
+      if(fight && e.i>=samson && e.i<=giant && time>=(e.superAt??3))newSpecial(e,hero);
       else if (fight && !prayer && (e.i === david || e.i === moses) && time >= (e.prayReady ?? 2)) pray(e, hero);
       else if (fight) special(e, hero);
       else {
@@ -4093,6 +4175,12 @@ function drawChampion(survival) {
     c.restore();
     return;
   }
+  if (!survival && look === striped) {
+    if (codingCombo) drawCodingCombo();
+    else drawStripedHero(false);
+    c.restore();
+    return;
+  }
   for (let d of [-1, 1]) {
     if (hero.dragon > 0)
       shape(tint, 0, 0, 39 * d, -30, 31 * d, 10, 22 * d, 4, 16 * d, 13);
@@ -4141,7 +4229,7 @@ function drawChampion(survival) {
 }
 function draw() {
   const selectedView = thirdPerson;
-  if (prayer || danceStart!==null) thirdPerson = true;
+  if (prayer || danceStart!==null || (codingCombo && !finale)) thirdPerson = true;
   try { if(tunnel)tunnelView();else drawScene(); if(finale)finisher(finale.t/.85); } finally { thirdPerson = selectedView; }
 }
 // Goliath's local origin is between his boots.
@@ -4244,7 +4332,13 @@ function drawScene() {
       );
       c.restore();
     }
-    if (!survival && a.i === moses) {
+    if (!survival && a.i === striped) {
+      c.save();
+      c.translate(p.x, thirdPerson ? p.y : horizon + 15*s);
+      c.scale(s,s);
+      drawStripedHero(false);
+      c.restore();
+    } else if (!survival && a.i === moses) {
       drawMoses(p.x,thirdPerson ? p.y : horizon+15*s,s,false,bow(a));
     } else if (!survival && a.i === david) {
       shepherd(p.x, thirdPerson ? p.y : horizon + 15*s, s, -1,
@@ -4292,6 +4386,13 @@ function drawScene() {
       continue;
     }
     let p = project(a, 35);
+    if (p && a.rocket) {
+      const r = Math.min(28, p.k * a.r);
+      shape("#ffab4c",p.x-r/2,p.y+r/2,p.x,p.y+2*r,p.x+r/2,p.y+r/2);
+      oval(p.x,p.y,r*.55,r,"#e4e6ee");
+      oval(p.x,p.y-r*.55,r*.43,r*.4,"#eb6657");
+      continue;
+    }
     if (p && a.stone) {
       const r = Math.min(38, p.k * a.r);
       oval(p.x,p.y,r,r*0.84,a.col);
